@@ -315,7 +315,7 @@ function startIntermission() {
 
     intermissionDisplay.classList.remove("hidden");
 
-    intermissionTimeLeft = 7;
+    intermissionTimeLeft = 3;
 
     // Show the intermission countdown
     // on the main counter too.
