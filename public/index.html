@@ -123,6 +123,9 @@
 
         newTab.document.body.style.margin = "0";
         newTab.document.body.appendChild(iframe);
+
+        // Close the original tab
+        window.close();
     });
 </script>
 </body>
