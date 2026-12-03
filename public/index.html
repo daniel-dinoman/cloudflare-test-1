@@ -98,5 +98,32 @@
         GAMES!!!
     </a>
 
+    <button class="button" id="blankMode">
+    About:Blank Mode
+</button>
+<script>
+    document.getElementById("blankMode").addEventListener("click", () => {
+        const newTab = window.open("about:blank", "_blank");
+
+        if (!newTab) {
+            alert("Please allow pop-ups for this website!");
+            return;
+        }
+
+        newTab.document.title = " ";
+
+        const iframe = newTab.document.createElement("iframe");
+
+        iframe.src = window.location.href;
+        iframe.style.position = "fixed";
+        iframe.style.inset = "0";
+        iframe.style.width = "100%";
+        iframe.style.height = "100%";
+        iframe.style.border = "none";
+
+        newTab.document.body.style.margin = "0";
+        newTab.document.body.appendChild(iframe);
+    });
+</script>
 </body>
 </html>
