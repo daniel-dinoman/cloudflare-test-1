@@ -11,6 +11,33 @@
             box-sizing: border-box;
         }
 
+        .cloak-button {
+            width: 100%;
+            margin-top: 15px;
+            padding: 12px;
+        
+            background: #f47c00;
+            color: #fff4df;
+        
+            border: 3px solid #ffad32;
+            border-radius: 9px;
+        
+            font-size: 15px;
+            font-weight: bold;
+        
+            cursor: pointer;
+            box-shadow: 0 4px 0 #8a4200;
+        }
+        
+        .cloak-button:hover {
+            background: #ff8c0a;
+        }
+        
+        .cloak-button:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #8a4200;
+        }
+
         .reset-button {
             width: 100%;
             margin-top: 20px;
@@ -458,6 +485,10 @@
                 </button>
             </div>
 
+            <button class="cloak-button" id="cloakButton">
+                ↗ ABOUT:BLANK
+            </button>
+
         </aside>
 
 
@@ -637,6 +668,34 @@
 
     </div>
 
+    <script>
+    document.getElementById("cloakButton").addEventListener("click", function() {
+        const newTab = window.open("about:blank", "_blank");
+    
+        if (!newTab) {
+            alert("Please allow pop-ups for this site.");
+            return;
+        }
+    
+        newTab.document.title = "Home";
+    
+        const iframe = newTab.document.createElement("iframe");
+    
+        iframe.src = window.location.href;
+        iframe.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: none;
+        `;
+    
+        newTab.document.body.style.margin = "0";
+        newTab.document.body.appendChild(iframe);
+    });
+    </script>
+    
     <script src="game.js"></script>
 
 </body>
