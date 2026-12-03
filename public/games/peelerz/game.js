@@ -604,7 +604,6 @@ function getCurrentFruit() {
 // ==============================
 
 function getCurrentDrops() {
-
     const fruit = getCurrentFruit();
 
     if (fruit === "orange") {
@@ -616,18 +615,11 @@ function getCurrentDrops() {
     }
 
     if (fruit === "banana") {
-        const banana = document.createElement("div");
-        banana.className = "peelerz-banana";
-    
-        const sprite = document.createElement("div");
-        sprite.className = "banana-sprite";
-    
-        banana.appendChild(sprite);
-        fruitButton.appendChild(banana);
+        return bananaDrops;
     }
 
+    return [];
 }
-
 
 // ==============================
 // RANDOM DROP
@@ -749,14 +741,14 @@ function updateFruit() {
     // ==========================
 
     if (fruit === "banana") {
-
-        const banana =
-            document.createElement("div");
-
-        banana.className = "banana";
-
+        const banana = document.createElement("div");
+        banana.className = "peelerz-banana";
+    
+        const sprite = document.createElement("div");
+        sprite.className = "banana-sprite";
+    
+        banana.appendChild(sprite);
         fruitButton.appendChild(banana);
-
     }
 
 }
