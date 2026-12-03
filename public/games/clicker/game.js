@@ -16,7 +16,17 @@ let upgrades = {
     grandma: 0,
     factory: 0,
     government: 0,
-    dimension: 0
+    dimension: 0,
+    orchard: 0,
+    greenhouse: 0,
+    delivery: 0,
+    laboratory: 0,
+    megaFarm: 0,
+    moonBase: 0,
+    dysonArray: 0,
+    multiverse: 0,
+    singularity: 0,
+    goldenTree: 0
 };
 
 
@@ -88,6 +98,68 @@ const upgradeData = {
         cost: 250000,
         click: 0,
         passive: 2500
+    },
+
+    // Mid-game: scale up production
+    orchard: {
+        cost: 1250000,
+        click: 0,
+        passive: 12500
+    },
+
+    greenhouse: {
+        cost: 6500000,
+        click: 0,
+        passive: 65000
+    },
+
+    delivery: {
+        cost: 18000000,
+        click: 350,
+        passive: 0
+    },
+
+    laboratory: {
+        cost: 45000000,
+        click: 0,
+        passive: 450000
+    },
+
+    // Late-game: increasingly powerful orange production
+    megaFarm: {
+        cost: 180000000,
+        click: 0,
+        passive: 1800000
+    },
+
+    moonBase: {
+        cost: 750000000,
+        click: 0,
+        passive: 7500000
+    },
+
+    dysonArray: {
+        cost: 3500000000,
+        click: 25000,
+        passive: 0
+    },
+
+    multiverse: {
+        cost: 15000000000,
+        click: 0,
+        passive: 150000000
+    },
+
+    singularity: {
+        cost: 80000000000,
+        click: 0,
+        passive: 800000000
+    },
+
+    goldenTree: {
+        cost: 400000000000,
+        click: 0,
+        passive: 4000000000
     }
 };
 
@@ -286,6 +358,56 @@ const buttons = {
     dimension:
         document.getElementById("upgradeDimension")
 };
+
+// Extra upgrades are generated here, so you do not need to edit the HTML.
+// They are inserted into the same shop container as the existing upgrade buttons.
+const extraUpgradeInfo = {
+    orchard: ["Orange Orchard", "A whole orchard producing oranges."],
+    greenhouse: ["Mega Greenhouse", "Grow oranges all year round."],
+    delivery: ["Orange Delivery", "A stronger click from every order."],
+    laboratory: ["Citrus Laboratory", "Scientists optimize orange production."],
+    megaFarm: ["Mega Farm", "An enormous automated orange farm."],
+    moonBase: ["Lunar Orange Base", "Grow oranges on the moon."],
+    dysonArray: ["Solar Juicer Array", "Harness stellar energy for juice."],
+    multiverse: ["Multiverse Orchard", "Harvest oranges across realities."],
+    singularity: ["Orange Singularity", "An impossible amount of orange energy."],
+    goldenTree: ["Golden Orange Tree", "The ultimate orange producer."]
+};
+
+// Find the nearest shared container holding the existing upgrade buttons.
+const existingButtons = Object.values(buttons).filter(Boolean);
+let shopContainer = existingButtons[0] ? existingButtons[0].parentElement : null;
+
+while (
+    shopContainer &&
+    !existingButtons.every(button => shopContainer.contains(button))
+) {
+    shopContainer = shopContainer.parentElement;
+}
+
+for (const type in extraUpgradeInfo) {
+    const [name, description] = extraUpgradeInfo[type];
+    const button = document.createElement("button");
+
+    // Copy the styling of the existing shop buttons.
+    if (buttons.peel) {
+        button.className = buttons.peel.className;
+    }
+
+    button.id = "upgrade" + type.charAt(0).toUpperCase() + type.slice(1);
+    button.type = "button";
+    button.innerHTML = `
+        <strong>${name}</strong>
+        <small>${description}</small>
+        <span class="upgrade-cost"></span>
+    `;
+
+    if (shopContainer) {
+        shopContainer.appendChild(button);
+    }
+
+    buttons[type] = button;
+}
 
 
 // ==========================================
