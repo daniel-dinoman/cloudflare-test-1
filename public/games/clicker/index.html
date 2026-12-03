@@ -473,15 +473,19 @@
                 orange clicker ok
             </p>
 
-            <button
-                class="orange-button"
-                id="orangeButton"
-                aria-label="Click the orange"
-            >
-                <div class="orange">
-                    <div class="orange-leaf"></div>
-                </div>
-            </button>
+        <button
+            type="button"
+            class="orange-button"
+            id="orangeButton"
+            aria-label="Click the orange"
+            tabindex="-1"
+            onfocus="this.blur()"
+            onkeydown="event.preventDefault()"
+        >
+            <div class="orange">
+                <div class="orange-leaf"></div>
+            </div>
+        </button>
 
             <div class="click-text" id="clickText">
                 +1 🍊
