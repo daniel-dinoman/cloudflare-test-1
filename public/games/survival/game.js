@@ -1,6 +1,15 @@
 const canvas = document.querySelector("#gameCanvas");
 const ctx = canvas.getContext("2d");
 
+// HTML layer for banana enemies (the canvas still draws the arena, orange, and sword).
+let bananaLayer = document.querySelector("#bananaLayer");
+
+if (!bananaLayer) {
+    bananaLayer = document.createElement("div");
+    bananaLayer.id = "bananaLayer";
+    canvas.insertAdjacentElement("afterend", bananaLayer);
+}
+
 const killCountElement = document.querySelector("#killCount");
 const killText = document.querySelector("#killText");
 const progressBar = document.querySelector("#progressBar");
@@ -212,6 +221,48 @@ canvas.addEventListener(
 );
 
 
+// HTML BANANA ELEMENTS
+function createBanana(data) {
+    const element = document.createElement("div");
+    element.className = `banana-enemy ${data.type}`;
+
+    const sprite = document.createElement("div");
+    sprite.className = "banana-sprite";
+
+    const healthBar = document.createElement("div");
+    healthBar.className = "banana-health";
+
+    const healthFill = document.createElement("div");
+    healthFill.className = "banana-health-fill";
+
+    healthBar.appendChild(healthFill);
+    element.append(sprite, healthBar);
+    bananaLayer.appendChild(element);
+
+    return {
+        ...data,
+        element,
+        spriteElement: sprite,
+        healthFillElement: healthFill
+    };
+}
+
+function updateBananaElement(banana) {
+    banana.element.style.left = `${banana.x}px`;
+    banana.element.style.top = `${banana.y}px`;
+    banana.spriteElement.style.transform =
+        `rotate(${banana.rotation}rad)`;
+
+    const healthPercentage = Math.max(
+        0,
+        Math.min(1, banana.hp / banana.maxHp)
+    );
+
+    banana.healthFillElement.style.width =
+        `${healthPercentage * 100}%`;
+}
+
+
 // BANANA
 function spawnBanana() {
     
@@ -245,7 +296,7 @@ function spawnBanana() {
         currentWave * 0.08 +
         totalKills * 0.003;
 
-    bananas.push({
+    bananas.push(createBanana({
         x: x,
         y: y,
 
@@ -262,7 +313,7 @@ function spawnBanana() {
         hp: 0.01,
         maxHp: 0.01,
         type: "banana"
-    });
+    }));
 }
 
 function spawnFastBanana() {
@@ -295,7 +346,7 @@ function spawnFastBanana() {
         Math.random() * 1.5 +
         currentWave * 0.1;
 
-    bananas.push({
+    bananas.push(createBanana({
         x: x,
         y: y,
 
@@ -312,7 +363,7 @@ function spawnFastBanana() {
         maxHp: 0.1,
 
         type: "fastBanana"
-    });
+    }));
 }
 
 
@@ -499,6 +550,7 @@ function damageBanana(banana) {
 
 // KILL BANANA
 function killBanana(index) {
+    bananas[index].element.remove();
     bananas.splice(index, 1);
 
     kills++;
@@ -599,6 +651,8 @@ function updateBananas(deltaTime) {
         banana.rotation +=
             banana.rotationSpeed;
 
+        updateBananaElement(banana);
+
         // Sword damage
         if (
             canAttack &&
@@ -615,6 +669,7 @@ function updateBananas(deltaTime) {
 
         // Banana reaches orange
         if (bananaReachedOrange(banana)) {
+            banana.element.remove();
             bananas.splice(i, 1);
 
             // Count it as cleared for wave progress
@@ -891,169 +946,6 @@ function drawSword() {
 }
 
 
-// DRAW BANANA
-function drawBanana(banana) {
-    ctx.save();
-
-    const isFast = banana.type === "fastBanana";
-    ctx.strokeStyle = isFast ? "#ff9d00" : "#f5d742";
-    ctx.strokeStyle = isFast ? "#a85c00" : "#9c7910";
-    
-    ctx.translate(
-        banana.x,
-        banana.y
-    );
-
-    ctx.rotate(
-        banana.rotation
-    );
-
-    // Banana outline
-    ctx.beginPath();
-
-    ctx.moveTo(-16, 7);
-
-    ctx.bezierCurveTo(
-        -4, 13,
-        12, 12,
-        22, 2
-    );
-
-    ctx.bezierCurveTo(
-        28, -4,
-        29, -9,
-        27, -14
-    );
-
-    ctx.lineWidth = 18;
-    ctx.lineCap = "round";
-
-    ctx.strokeStyle = "#9c7910";
-    ctx.stroke();
-
-    // Yellow body
-    ctx.beginPath();
-
-    ctx.moveTo(-16, 7);
-
-    ctx.bezierCurveTo(
-        -4, 13,
-        12, 12,
-        22, 2
-    );
-
-    ctx.bezierCurveTo(
-        28, -4,
-        29, -9,
-        27, -14
-    );
-
-    ctx.lineWidth = 13;
-    ctx.lineCap = "round";
-
-    ctx.strokeStyle = "#f5d742";
-    ctx.stroke();
-
-    // Stem
-    ctx.beginPath();
-
-    ctx.moveTo(
-        27,
-        -14
-    );
-
-    ctx.lineTo(
-        31,
-        -19
-    );
-
-    ctx.lineWidth = 5;
-    ctx.lineCap = "round";
-
-    ctx.strokeStyle = "#70551c";
-    ctx.stroke();
-
-    // Highlight
-    ctx.beginPath();
-
-    ctx.moveTo(
-        -8,
-        6
-    );
-
-    ctx.bezierCurveTo(
-        1, 9,
-        11, 8,
-        18, 2
-    );
-
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-
-    ctx.strokeStyle = "#ffe875";
-    ctx.stroke();
-
-    ctx.restore();
-}
-
-
-// DRAW BANANA HP BAR
-function drawBananaHealth(banana) {
-    const barWidth = 34;
-    const barHeight = 5;
-
-    const x =
-        banana.x -
-        barWidth / 2;
-
-    const y =
-        banana.y -
-        30;
-
-    // Background
-    ctx.fillStyle =
-        "rgba(0, 0, 0, 0.7)";
-
-    ctx.fillRect(
-        x,
-        y,
-        barWidth,
-        barHeight
-    );
-
-    // HP
-    const hpPercentage =
-        Math.max(
-            0,
-            banana.hp /
-            banana.maxHp
-        );
-
-    ctx.fillStyle = "#4caf50";
-
-    ctx.fillRect(
-        x,
-        y,
-        barWidth *
-        hpPercentage,
-        barHeight
-    );
-
-    // Border
-    ctx.strokeStyle =
-        "rgba(255,255,255,0.5)";
-
-    ctx.lineWidth = 1;
-
-    ctx.strokeRect(
-        x,
-        y,
-        barWidth,
-        barHeight
-    );
-}
-
-
 // DRAW EVERYTHING
 function draw() {
     ctx.clearRect(
@@ -1090,12 +982,6 @@ function draw() {
     ctx.lineWidth = 2;
 
     ctx.stroke();
-
-    // Bananas
-    for (const banana of bananas) {
-        drawBananaHealth(banana);
-        drawBanana(banana);
-    }
 
     // Orange
     drawOrange();
@@ -1192,6 +1078,9 @@ function restartGame() {
 
     currentWave = 1;
 
+    for (const banana of bananas) {
+        banana.element.remove();
+    }
     bananas = [];
 
     spawnTimer = 0;
