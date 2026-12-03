@@ -132,7 +132,7 @@ const sword = {
     width: 12,
     hitbox: 18,
 
-    damage: 1 / 15,
+    damage: 0.1,
 
     attackCooldown: 0.01,
 
@@ -538,9 +538,12 @@ function bananaHitBySword(banana) {
 
 // DAMAGE BANANA
 function damageBanana(banana) {
-    banana.hp -= sword.damage;
+    banana.hp = Math.max(0, banana.hp - sword.damage);
 
-    if (banana.hp <= 0) {
+    // Small epsilon prevents floating-point rounding from leaving
+    // a banana alive when its HP should have reached zero.
+    if (banana.hp <= 0.000001) {
+        banana.hp = 0;
         return true;
     }
 
@@ -1114,10 +1117,10 @@ function restartGame() {
     // Reset sword
     sword.length = 110;
 
-    sword.damage = 1;
+    sword.damage = 0.1;
 
     sword.attackCooldown =
-        0.4;
+        0.01;
 
     sword.attackTimer = 0;
 
