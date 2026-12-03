@@ -616,7 +616,14 @@ function getCurrentDrops() {
     }
 
     if (fruit === "banana") {
-        return bananaDrops;
+        const banana = document.createElement("div");
+        banana.className = "peelerz-banana";
+    
+        const sprite = document.createElement("div");
+        sprite.className = "banana-sprite";
+    
+        banana.appendChild(sprite);
+        fruitButton.appendChild(banana);
     }
 
 }
