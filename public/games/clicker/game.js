@@ -11,22 +11,32 @@ let orangesPerSecond = 0;
 let upgrades = {
     peel: 0,
     juice: 0,
+    doublePeel: 0,
     tree: 0,
     sharpness: 0,
+    juicer: 0,
     grandma: 0,
+    goldenPeel: 0,
     factory: 0,
+    orangePress: 0,
     government: 0,
+    roboticArm: 0,
     dimension: 0,
     orchard: 0,
+    megaPeeler: 0,
     greenhouse: 0,
     delivery: 0,
+    superJuicer: 0,
     laboratory: 0,
     megaFarm: 0,
+    quantumPeeler: 0,
     moonBase: 0,
     dysonArray: 0,
+    antimatterPeel: 0,
     multiverse: 0,
     singularity: 0,
-    goldenTree: 0
+    goldenTree: 0,
+    godlyPeel: 0
 };
 
 
@@ -50,8 +60,10 @@ const resetSaveButton = document.getElementById("resetSave");
 
 const COST_MULTIPLIER = 1.15;
 
+
 const upgradeData = {
 
+    // Early game
     peel: {
         cost: 15,
         click: 1,
@@ -62,6 +74,12 @@ const upgradeData = {
         cost: 100,
         click: 0,
         passive: 1
+    },
+
+    doublePeel: {
+        cost: 250,
+        click: 3,
+        passive: 0
     },
 
     tree: {
@@ -76,10 +94,23 @@ const upgradeData = {
         passive: 0
     },
 
+    juicer: {
+        cost: 1800,
+        click: 20,
+        passive: 0
+    },
+
     grandma: {
         cost: 2500,
         click: 0,
         passive: 25
+    },
+
+    // Mid game
+    goldenPeel: {
+        cost: 7500,
+        click: 65,
+        passive: 0
     },
 
     factory: {
@@ -88,10 +119,22 @@ const upgradeData = {
         passive: 100
     },
 
+    orangePress: {
+        cost: 30000,
+        click: 200,
+        passive: 0
+    },
+
     government: {
         cost: 50000,
         click: 0,
         passive: 500
+    },
+
+    roboticArm: {
+        cost: 150000,
+        click: 1000,
+        passive: 0
     },
 
     dimension: {
@@ -100,11 +143,17 @@ const upgradeData = {
         passive: 2500
     },
 
-    // Mid-game: scale up production
+    // Late mid game
     orchard: {
         cost: 1250000,
         click: 0,
         passive: 12500
+    },
+
+    megaPeeler: {
+        cost: 3000000,
+        click: 15000,
+        passive: 0
     },
 
     greenhouse: {
@@ -119,17 +168,29 @@ const upgradeData = {
         passive: 0
     },
 
+    superJuicer: {
+        cost: 30000000,
+        click: 250000,
+        passive: 0
+    },
+
     laboratory: {
         cost: 45000000,
         click: 0,
         passive: 450000
     },
 
-    // Late-game: increasingly powerful orange production
+    // End game
     megaFarm: {
         cost: 180000000,
         click: 0,
         passive: 1800000
+    },
+
+    quantumPeeler: {
+        cost: 400000000,
+        click: 5000000,
+        passive: 0
     },
 
     moonBase: {
@@ -141,6 +202,12 @@ const upgradeData = {
     dysonArray: {
         cost: 3500000000,
         click: 25000,
+        passive: 0
+    },
+
+    antimatterPeel: {
+        cost: 7000000000,
+        click: 100000000,
         passive: 0
     },
 
@@ -160,8 +227,15 @@ const upgradeData = {
         cost: 400000000000,
         click: 0,
         passive: 4000000000
+    },
+
+    godlyPeel: {
+        cost: 1000000000000,
+        click: 25000000000,
+        passive: 0
     }
 };
+
 
 
 // ==========================================
@@ -362,16 +436,26 @@ const buttons = {
 // Extra upgrades are generated here, so you do not need to edit the HTML.
 // They are inserted into the same shop container as the existing upgrade buttons.
 const extraUpgradeInfo = {
+    doublePeel: ["Double Peel", "Peel oranges more effectively."],
+    juicer: ["Orange Juicer", "Squeeze more juice with every click."],
+    goldenPeel: ["Golden Peel", "A golden peel makes every click stronger."],
+    orangePress: ["Orange Press", "Press oranges for extra juice."],
+    roboticArm: ["Robotic Arm", "Let a robotic arm help you peel."],
     orchard: ["Orange Orchard", "A whole orchard producing oranges."],
+    megaPeeler: ["Mega Peeler", "An enormous machine for peeling oranges."],
     greenhouse: ["Mega Greenhouse", "Grow oranges all year round."],
     delivery: ["Orange Delivery", "A stronger click from every order."],
+    superJuicer: ["Super Juicer", "An extremely powerful orange juicer."],
     laboratory: ["Citrus Laboratory", "Scientists optimize orange production."],
     megaFarm: ["Mega Farm", "An enormous automated orange farm."],
+    quantumPeeler: ["Quantum Peeler", "Peel oranges using quantum technology."],
     moonBase: ["Lunar Orange Base", "Grow oranges on the moon."],
     dysonArray: ["Solar Juicer Array", "Harness stellar energy for juice."],
+    antimatterPeel: ["Antimatter Peel", "Harness antimatter for incredible clicks."],
     multiverse: ["Multiverse Orchard", "Harvest oranges across realities."],
     singularity: ["Orange Singularity", "An impossible amount of orange energy."],
-    goldenTree: ["Golden Orange Tree", "The ultimate orange producer."]
+    goldenTree: ["Golden Orange Tree", "The ultimate orange producer."],
+    godlyPeel: ["Godly Peel", "The ultimate clicking upgrade."]
 };
 
 // Find the nearest shared container holding the existing upgrade buttons.
