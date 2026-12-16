@@ -37,14 +37,15 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <a class="link-button secondary" href="/games/platformer/">← Back to Platformer</a>
         <button id="newLevelButton" class="secondary">＋ New Level</button>
-        <button id="saveButton">Save Level</button>
+        <button id="playButton">▶ Play</button>
+        <button id="saveButton" class="secondary">Save Level</button>
         <button id="openSavesButton" class="secondary">My Saves</button>
     </div>
 </header>
 <main id="workspace">
     <canvas id="editorCanvas" width="900" height="480" aria-label="Level editing grid"></canvas>
 </main>
-<p class="hint">Click to place the selected block. Click and drag to move the camera horizontally. Right-click a placed block to erase it. Your work autosaves when you leave the tab.</p>
+<p class="hint">Place blocks above the two-row floor. Click and drag to scroll horizontally. Right-click to erase. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
 <div id="bottomBar">
     <button class="tool selected" data-tool="block" id="blockTool"><span class="swatch"></span> Orange Block</button>
     <button class="tool" data-tool="spike" id="spikeTool"><span class="spike-swatch"></span> Spike</button>

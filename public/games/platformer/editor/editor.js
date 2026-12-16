@@ -1,76 +1,75 @@
 const canvas = document.getElementById("editorCanvas");
 const ctx = canvas.getContext("2d");
 const GRID = 40;
-const ROWS = canvas.height / GRID;
+const FLOOR_Y = canvas.height - GRID * 2;
 const STORAGE_KEY = "orangePlatformerEditorSaves_v1";
 const DRAFT_KEY = "orangePlatformerEditorDraft_v1";
 
-let selectedTool = "block"; // Orange Block is selected by default.
+let selectedTool = "block";
 let cameraX = 0;
 let objects = [];
 let levelName = "Untitled Level";
 let pointerStart = null;
 let didDrag = false;
 let dragCameraStart = 0;
+let playMode = false;
+let keys = {};
+let lastFrame = 0;
+let player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
 
 const blockTool = document.getElementById("blockTool");
 const spikeTool = document.getElementById("spikeTool");
 const saveModal = document.getElementById("saveModal");
 const savesList = document.getElementById("savesList");
+const playButton = document.getElementById("playButton");
+const saveButton = document.getElementById("saveButton");
 
 function setTool(tool) {
     selectedTool = tool;
     blockTool.classList.toggle("selected", tool === "block");
     spikeTool.classList.toggle("selected", tool === "spike");
 }
-
 blockTool.addEventListener("click", () => setTool("block"));
 spikeTool.addEventListener("click", () => setTool("spike"));
 
 function screenToWorld(event) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
     return {
-        x: (event.clientX - rect.left) * scaleX + cameraX,
-        y: (event.clientY - rect.top) * scaleY
+        x: (event.clientX - rect.left) * canvas.width / rect.width + cameraX,
+        y: (event.clientY - rect.top) * canvas.height / rect.height
     };
 }
 
 function addObjectAt(worldX, worldY) {
     const x = Math.floor(worldX / GRID) * GRID;
     const y = Math.floor(worldY / GRID) * GRID;
-    if (y < 0 || y >= canvas.height) return;
-
-    // Avoid stacking duplicate tiles in the exact same cell.
+    // The bottom two grid rows are reserved for the solid floor.
+    if (y < 0 || y >= FLOOR_Y) return;
     objects = objects.filter(object => !(object.x === x && object.y === y));
     objects.push({ type: selectedTool, x, y, w: GRID, h: GRID });
     autosaveDraft();
 }
 
 canvas.addEventListener("pointerdown", event => {
-    if (event.button !== 0) return;
+    if (playMode || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     pointerStart = { x: event.clientX, y: event.clientY };
     dragCameraStart = cameraX;
     didDrag = false;
 });
-
 canvas.addEventListener("pointermove", event => {
-    if (!pointerStart) return;
+    if (!pointerStart || playMode) return;
     const dx = event.clientX - pointerStart.x;
     const dy = event.clientY - pointerStart.y;
     if (!didDrag && Math.hypot(dx, dy) > 6) didDrag = true;
     if (didDrag) {
-        const rect = canvas.getBoundingClientRect();
-        const scale = canvas.width / rect.width;
+        const scale = canvas.width / canvas.getBoundingClientRect().width;
         cameraX = Math.max(0, Math.round((dragCameraStart - dx * scale) / GRID) * GRID);
         draw();
     }
 });
-
 canvas.addEventListener("pointerup", event => {
-    if (!pointerStart) return;
+    if (!pointerStart || playMode) return;
     if (!didDrag) {
         const point = screenToWorld(event);
         addObjectAt(point.x, point.y);
@@ -79,14 +78,10 @@ canvas.addEventListener("pointerup", event => {
     didDrag = false;
     draw();
 });
-
-canvas.addEventListener("pointercancel", () => {
-    pointerStart = null;
-    didDrag = false;
-});
-
+canvas.addEventListener("pointercancel", () => { pointerStart = null; didDrag = false; });
 canvas.addEventListener("contextmenu", event => {
     event.preventDefault();
+    if (playMode) return;
     const point = screenToWorld(event);
     const x = Math.floor(point.x / GRID) * GRID;
     const y = Math.floor(point.y / GRID) * GRID;
@@ -96,15 +91,46 @@ canvas.addEventListener("contextmenu", event => {
     draw();
 });
 
-function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+function drawFloor() {
+    const firstX = Math.floor(cameraX / GRID) * GRID;
+    for (let x = firstX; x < cameraX + canvas.width + GRID; x += GRID) {
+        for (let y = FLOOR_Y; y < canvas.height; y += GRID) {
+            ctx.fillStyle = y === FLOOR_Y ? "#9b541c" : "#754018";
+            ctx.fillRect(x - cameraX + 1, y + 1, GRID - 2, GRID - 2);
+            ctx.strokeStyle = "#c47a32";
+            ctx.strokeRect(x - cameraX + 1, y + 1, GRID - 2, GRID - 2);
+        }
+    }
+}
+
+function drawObjects() {
+    for (const object of objects) {
+        const sx = object.x - cameraX;
+        if (sx + object.w < 0 || sx > canvas.width) continue;
+        if (object.type === "block") {
+            ctx.fillStyle = "#f47c00";
+            ctx.fillRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+            ctx.fillStyle = "#ffad32";
+            ctx.fillRect(sx + 4, object.y + 4, object.w - 8, 5);
+            ctx.strokeStyle = "#a84d00";
+            ctx.strokeRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+        } else if (object.type === "spike") {
+            ctx.fillStyle = "#ff4545";
+            ctx.beginPath();
+            ctx.moveTo(sx + 3, object.y + object.h - 3);
+            ctx.lineTo(sx + object.w / 2, object.y + 3);
+            ctx.lineTo(sx + object.w - 3, object.y + object.h - 3);
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = "#a92323"; ctx.stroke();
+        }
+    }
+}
+
+function drawEditor() {
     ctx.fillStyle = "#24150d";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
     ctx.save();
     ctx.translate(-cameraX, 0);
-
-    // Grid lines.
     ctx.strokeStyle = "#4a3020";
     ctx.lineWidth = 1;
     const firstGridX = Math.floor(cameraX / GRID) * GRID;
@@ -114,141 +140,192 @@ function draw() {
     for (let y = 0; y <= canvas.height; y += GRID) {
         ctx.beginPath(); ctx.moveTo(cameraX, y); ctx.lineTo(cameraX + canvas.width, y); ctx.stroke();
     }
-
-    for (const object of objects) {
-        if (object.type === "block") {
-            ctx.fillStyle = "#f47c00";
-            ctx.fillRect(object.x + 2, object.y + 2, object.w - 4, object.h - 4);
-            ctx.fillStyle = "#ffad32";
-            ctx.fillRect(object.x + 4, object.y + 4, object.w - 8, 5);
-            ctx.strokeStyle = "#a84d00";
-            ctx.strokeRect(object.x + 2, object.y + 2, object.w - 4, object.h - 4);
-        } else if (object.type === "spike") {
-            ctx.fillStyle = "#ff4545";
-            ctx.beginPath();
-            ctx.moveTo(object.x + 3, object.y + object.h - 3);
-            ctx.lineTo(object.x + object.w / 2, object.y + 3);
-            ctx.lineTo(object.x + object.w - 3, object.y + object.h - 3);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = "#a92323";
-            ctx.stroke();
-        }
-    }
     ctx.restore();
-
+    drawObjects();
+    drawFloor();
     ctx.fillStyle = "#fff4df";
     ctx.font = "13px Arial";
-    ctx.fillText(`Camera: ${cameraX}px  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
+    ctx.fillText(`EDITING  |  Camera: ${cameraX}px  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
+    ctx.fillStyle = "#ffd08a";
+    ctx.fillText("FLOOR", 12, FLOOR_Y + 24);
+}
+
+function drawOrange() {
+    const cx = player.x + player.w / 2 - cameraX;
+    const cy = player.y + player.h / 2;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(player.rotation);
+    const gradient = ctx.createRadialGradient(-7, -8, 2, 0, 0, 19);
+    gradient.addColorStop(0, "#ffad32"); gradient.addColorStop(0.65, "#f47c00"); gradient.addColorStop(1, "#c95500");
+    ctx.fillStyle = gradient; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#397b26"; ctx.beginPath(); ctx.ellipse(0, -15, 3, 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+}
+
+function drawPlay() {
+    ctx.fillStyle = "#24150d"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawObjects(); drawFloor(); drawOrange();
+    ctx.fillStyle = "#fff4df"; ctx.font = "bold 14px Arial";
+    ctx.fillText("PLAYTEST  |  A/D or arrows to move  |  Space/W/Up to jump", 12, 20);
+}
+
+function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+function respawnPlayer() {
+    player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
+    cameraX = 0;
+}
+function updatePlay(dt) {
+    const step = Math.min(dt / 16.67, 2);
+    const left = keys.a || keys.arrowleft;
+    const right = keys.d || keys.arrowright;
+    player.vx = (right ? 4.2 : 0) - (left ? 4.2 : 0);
+    if ((keys.w || keys.arrowup || keys[" "]) && player.grounded) {
+        player.vy = -11.5; player.grounded = false;
+    }
+    player.x += player.vx * step;
+    player.rotation += player.vx * step / 16;
+    player.vy += 0.58 * step;
+    const oldY = player.y;
+    player.y += player.vy * step;
+    player.grounded = false;
+
+    // Land on the fixed floor or on top of orange blocks.
+    if (player.vy >= 0) {
+        if (oldY + player.h <= FLOOR_Y && player.y + player.h >= FLOOR_Y) {
+            player.y = FLOOR_Y - player.h; player.vy = 0; player.grounded = true;
+        }
+        for (const object of objects) {
+            if (object.type !== "block") continue;
+            const platform = { x: object.x, y: object.y, w: object.w, h: object.h };
+            if (player.x + player.w > platform.x && player.x < platform.x + platform.w && oldY + player.h <= platform.y + 5 && player.y + player.h >= platform.y) {
+                player.y = platform.y - player.h; player.vy = 0; player.grounded = true;
+            }
+        }
+    }
+
+    // Spikes reset the playtest character.
+    for (const object of objects) {
+        if (object.type === "spike" && rectsOverlap(player, { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 })) {
+            respawnPlayer(); break;
+        }
+    }
+    if (player.y > canvas.height + 100 || player.x < 0) respawnPlayer();
+
+    // Scroll horizontally as the orange approaches the right side.
+    const targetCamera = Math.max(0, player.x - canvas.width * 0.62);
+    cameraX += (targetCamera - cameraX) * Math.min(1, 0.16 * step);
+}
+
+function frame(timestamp) {
+    const dt = lastFrame ? timestamp - lastFrame : 16.67;
+    lastFrame = timestamp;
+    if (playMode) { updatePlay(dt); drawPlay(); }
+    requestAnimationFrame(frame);
 }
 
 function getSavedLevels() {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        return Array.isArray(parsed) ? parsed : [];
-    } catch {
-        return [];
-    }
+    try { const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(parsed) ? parsed : []; }
+    catch { return []; }
 }
-
 function autosaveDraft() {
     const draft = { name: levelName, objects, cameraX, updatedAt: Date.now() };
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch (error) { console.warn("Could not autosave draft", error); }
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
+    catch (error) { console.warn("Could not autosave draft", error); }
 }
-
-function saveLevel() {
-    const proposedName = prompt("Name this level:", levelName);
-    if (proposedName === null) return;
-    levelName = proposedName.trim() || "Untitled Level";
+function saveLevel(silent = false) {
+    if (!silent) {
+        const proposedName = prompt("Name this level:", levelName);
+        if (proposedName === null) return false;
+        levelName = proposedName.trim() || "Untitled Level";
+    }
     const saves = getSavedLevels();
     const existingIndex = saves.findIndex(save => save.name === levelName);
-    const entry = { id: existingIndex >= 0 ? saves[existingIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`, name: levelName, objects, updatedAt: Date.now() };
-    if (existingIndex >= 0) saves[existingIndex] = entry;
-    else saves.push(entry);
+    const entry = { id: existingIndex >= 0 ? saves[existingIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`, name: levelName, objects: objects.map(o => ({...o})), updatedAt: Date.now() };
+    if (existingIndex >= 0) saves[existingIndex] = entry; else saves.push(entry);
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(saves));
-        autosaveDraft();
-        alert(`Saved "${levelName}"!`);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saves)); autosaveDraft();
+        if (!silent) alert(`Saved "${levelName}"!`);
+        return true;
     } catch (error) {
-        alert("Could not save this level. Browser storage may be full.");
+        if (!silent) alert("Could not save this level. Browser storage may be full.");
+        return false;
     }
 }
+saveButton.addEventListener("click", () => saveLevel(false));
 
-document.getElementById("saveButton").addEventListener("click", saveLevel);
 document.getElementById("newLevelButton").addEventListener("click", () => {
     if (objects.length && !confirm("Start a new empty level? Your current work is kept in the autosave draft.")) return;
-    autosaveDraft();
-    objects = [];
-    cameraX = 0;
-    levelName = "Untitled Level";
-    draw();
+    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; drawEditor();
 });
 
 document.getElementById("openSavesButton").addEventListener("click", openSaves);
 document.getElementById("closeSavesButton").addEventListener("click", () => saveModal.style.display = "none");
 saveModal.addEventListener("click", event => { if (event.target === saveModal) saveModal.style.display = "none"; });
-
 function openSaves() {
     const saves = getSavedLevels().sort((a, b) => b.updatedAt - a.updatedAt);
     savesList.innerHTML = "";
-    if (!saves.length) {
-        savesList.innerHTML = '<p id="emptySaves">No saved levels yet. Use Save Level to save your first one.</p>';
-    } else {
-        for (const save of saves) {
-            const row = document.createElement("div");
-            row.className = "save-entry";
-            const label = document.createElement("span");
-            label.textContent = `${save.name} · ${save.objects.length} objects`;
-            const actions = document.createElement("div");
-            actions.style.display = "flex";
-            actions.style.gap = "6px";
-            const loadButton = document.createElement("button");
-            loadButton.textContent = "Load";
-            loadButton.addEventListener("click", () => {
-                if (objects.length && !confirm("Load this save? Your current level is kept in the autosave draft.")) return;
-                autosaveDraft();
-                objects = Array.isArray(save.objects) ? save.objects : [];
-                levelName = save.name || "Untitled Level";
-                cameraX = 0;
-                saveModal.style.display = "none";
-                autosaveDraft();
-                draw();
-            });
-            const deleteButton = document.createElement("button");
-            deleteButton.textContent = "Delete";
-            deleteButton.className = "secondary";
-            deleteButton.addEventListener("click", () => {
-                if (!confirm(`Delete "${save.name}"?`)) return;
-                const updated = getSavedLevels().filter(item => item.id !== save.id);
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-                openSaves();
-            });
-            actions.append(loadButton, deleteButton);
-            row.append(label, actions);
-            savesList.appendChild(row);
-        }
+    if (!saves.length) savesList.innerHTML = '<p id="emptySaves">No saved levels yet. Use Save Level to save your first one.</p>';
+    for (const save of saves) {
+        const row = document.createElement("div"); row.className = "save-entry";
+        const label = document.createElement("span"); label.textContent = `${save.name} · ${(save.objects || []).length} objects`;
+        const actions = document.createElement("div"); actions.style.display = "flex"; actions.style.gap = "6px";
+        const loadButton = document.createElement("button"); loadButton.textContent = "Load";
+        loadButton.addEventListener("click", () => {
+            if (objects.length && !confirm("Load this save? Your current level is kept in the autosave draft.")) return;
+            autosaveDraft(); objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y) : []; levelName = save.name || "Untitled Level"; cameraX = 0;
+            saveModal.style.display = "none"; autosaveDraft(); drawEditor();
+        });
+        const deleteButton = document.createElement("button"); deleteButton.textContent = "Delete"; deleteButton.className = "secondary";
+        deleteButton.addEventListener("click", () => {
+            if (!confirm(`Delete "${save.name}"?`)) return;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(getSavedLevels().filter(item => item.id !== save.id))); openSaves();
+        });
+        actions.append(loadButton, deleteButton); row.append(label, actions); savesList.appendChild(row);
     }
     saveModal.style.display = "flex";
 }
-
 function restoreDraft() {
     try {
         const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
         if (draft && Array.isArray(draft.objects)) {
-            objects = draft.objects;
-            levelName = draft.name || "Untitled Level";
-            cameraX = Math.max(0, Number(draft.cameraX) || 0);
+            objects = draft.objects.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.y < FLOOR_Y);
+            levelName = draft.name || "Untitled Level"; cameraX = Math.max(0, Number(draft.cameraX) || 0);
         }
-    } catch (error) {
-        console.warn("Could not restore editor draft", error);
-    }
+    } catch (error) { console.warn("Could not restore editor draft", error); }
 }
 
-// Save on tab hide, page navigation, and closing the page.
+function togglePlay() {
+    if (!playMode) {
+        // Save to the named saves list and draft before entering playtest.
+        if (!saveLevel(true)) { alert("Could not save this level, so playtest was not started."); return; }
+        playMode = true; respawnPlayer();
+        playButton.textContent = "■ Back to Editor";
+        blockTool.disabled = true; spikeTool.disabled = true;
+        saveButton.disabled = true;
+        drawPlay();
+    } else {
+        playMode = false; keys = {};
+        playButton.textContent = "▶ Play";
+        blockTool.disabled = false; spikeTool.disabled = false;
+        saveButton.disabled = false;
+        drawEditor();
+    }
+}
+playButton.addEventListener("click", togglePlay);
+
+document.addEventListener("keydown", event => {
+    const key = event.key.toLowerCase();
+    if (["arrowleft", "arrowright", "arrowup", " "].includes(key) && playMode) event.preventDefault();
+    keys[key] = true;
+});
+document.addEventListener("keyup", event => { keys[event.key.toLowerCase()] = false; });
+window.addEventListener("blur", () => { keys = {}; });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") autosaveDraft(); });
 window.addEventListener("pagehide", autosaveDraft);
 window.addEventListener("beforeunload", autosaveDraft);
 
 restoreDraft();
 setTool("block");
-draw();
+drawEditor();
+requestAnimationFrame(frame);
