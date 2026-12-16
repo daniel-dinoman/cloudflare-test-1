@@ -19,6 +19,7 @@ let player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: fal
 
 const blockTool = document.getElementById("blockTool");
 const spikeTool = document.getElementById("spikeTool");
+const doorTool = document.getElementById("doorTool");
 const saveModal = document.getElementById("saveModal");
 const savesList = document.getElementById("savesList");
 const playButton = document.getElementById("playButton");
@@ -28,9 +29,11 @@ function setTool(tool) {
     selectedTool = tool;
     blockTool.classList.toggle("selected", tool === "block");
     spikeTool.classList.toggle("selected", tool === "spike");
+    doorTool.classList.toggle("selected", tool === "door");
 }
 blockTool.addEventListener("click", () => setTool("block"));
 spikeTool.addEventListener("click", () => setTool("spike"));
+doorTool.addEventListener("click", () => setTool("door"));
 
 function screenToWorld(event) {
     const rect = canvas.getBoundingClientRect();
@@ -124,6 +127,13 @@ function drawObjects() {
             ctx.fillRect(sx + 4, object.y + 4, object.w - 8, 5);
             ctx.strokeStyle = "#a84d00";
             ctx.strokeRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+        } else if (object.type === "door") {
+            ctx.fillStyle = "#238b3b";
+            ctx.fillRect(sx + 5, object.y + 2, object.w - 10, object.h - 2);
+            ctx.fillStyle = "#55dd55";
+            ctx.fillRect(sx + 8, object.y + 5, object.w - 16, object.h - 8);
+            ctx.fillStyle = "#174d25";
+            ctx.beginPath(); ctx.arc(sx + object.w - 13, object.y + object.h / 2, 2, 0, Math.PI * 2); ctx.fill();
         } else if (object.type === "spike") {
             ctx.fillStyle = "#ff4545";
             ctx.beginPath();
@@ -171,21 +181,30 @@ function drawOrange() {
     ctx.restore();
 }
 
+let levelWon = false;
 function drawPlay() {
     ctx.fillStyle = "#24150d"; ctx.fillRect(0, 0, canvas.width, canvas.height);
     drawObjects(); drawFloor(); drawOrange();
     ctx.fillStyle = "#fff4df"; ctx.font = "bold 14px Arial";
     ctx.fillText("PLAYTEST  |  A/D or arrows to move  |  Space/W/Up to jump", 12, 20);
+    if (levelWon) {
+        ctx.fillStyle = "rgba(0,0,0,0.72)"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#75ef83"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
+        ctx.fillText("LEVEL COMPLETE!", canvas.width / 2, canvas.height / 2);
+        ctx.textAlign = "left";
+    }
 }
 
 function rectsOverlap(a, b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 function respawnPlayer() {
+    levelWon = false;
     player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
     cameraX = 0;
 }
 function updatePlay(dt) {
+    if (levelWon) return;
     const step = Math.min(dt / 16.67, 2);
     const left = keys.a || keys.arrowleft;
     const right = keys.d || keys.arrowright;
@@ -193,36 +212,49 @@ function updatePlay(dt) {
     if ((keys.w || keys.arrowup || keys[" "]) && player.grounded) {
         player.vy = -11.5; player.grounded = false;
     }
+
+    // Resolve horizontal movement first so solid blocks stop the player at their sides.
+    const oldX = player.x;
     player.x = Math.max(0, player.x + player.vx * step);
+    for (const object of objects) {
+        if (object.type !== "block") continue;
+        const solid = { x: object.x, y: object.y, w: object.w, h: object.h };
+        if (!rectsOverlap(player, solid)) continue;
+        if (player.vx > 0 && oldX + player.w <= solid.x + 2) player.x = solid.x - player.w;
+        else if (player.vx < 0 && oldX >= solid.x + solid.w - 2) player.x = solid.x + solid.w;
+    }
     player.rotation += player.vx * step / 16;
+
+    // Resolve vertical movement against the top and underside of solid blocks.
     player.vy += 0.58 * step;
     const oldY = player.y;
     player.y += player.vy * step;
     player.grounded = false;
-
-    // Land on the fixed floor or on top of orange blocks.
-    if (player.vy >= 0) {
-        if (oldY + player.h <= FLOOR_Y && player.y + player.h >= FLOOR_Y) {
-            player.y = FLOOR_Y - player.h; player.vy = 0; player.grounded = true;
-        }
-        for (const object of objects) {
-            if (object.type !== "block") continue;
-            const platform = { x: object.x, y: object.y, w: object.w, h: object.h };
-            if (player.x + player.w > platform.x && player.x < platform.x + platform.w && oldY + player.h <= platform.y + 5 && player.y + player.h >= platform.y) {
-                player.y = platform.y - player.h; player.vy = 0; player.grounded = true;
-            }
+    if (player.vy >= 0 && oldY + player.h <= FLOOR_Y && player.y + player.h >= FLOOR_Y) {
+        player.y = FLOOR_Y - player.h; player.vy = 0; player.grounded = true;
+    } else if (player.vy < 0 && oldY >= FLOOR_Y && player.y <= FLOOR_Y + 1) {
+        player.y = FLOOR_Y; player.vy = 0;
+    }
+    for (const object of objects) {
+        if (object.type !== "block") continue;
+        const solid = { x: object.x, y: object.y, w: object.w, h: object.h };
+        if (!rectsOverlap(player, solid)) continue;
+        if (player.vy >= 0 && oldY + player.h <= solid.y + 3) {
+            player.y = solid.y - player.h; player.vy = 0; player.grounded = true;
+        } else if (player.vy < 0 && oldY >= solid.y + solid.h - 3) {
+            player.y = solid.y + solid.h; player.vy = 0;
         }
     }
 
-    // Spikes reset the playtest character.
     for (const object of objects) {
         if (object.type === "spike" && rectsOverlap(player, { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 })) {
             respawnPlayer(); break;
         }
+        if (object.type === "door" && rectsOverlap(player, object)) {
+            levelWon = true; keys = {}; break;
+        }
     }
-    if (player.y > canvas.height + 100 || player.x < 0) respawnPlayer();
-
-    // Scroll horizontally as the orange approaches the right side.
+    if (player.y > canvas.height + 100) respawnPlayer();
     const targetCamera = Math.max(0, player.x - canvas.width * 0.62);
     cameraX += (targetCamera - cameraX) * Math.min(1, 0.16 * step);
 }
@@ -320,14 +352,14 @@ function togglePlay() {
         keys = {};
         respawnPlayer();
         playButton.textContent = "■ Back to Editor";
-        blockTool.disabled = true; spikeTool.disabled = true;
+        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true;
         saveButton.disabled = true;
         drawPlay();
     } else {
         playMode = false;
         keys = {};
         playButton.textContent = "▶ Play";
-        blockTool.disabled = false; spikeTool.disabled = false;
+        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false;
         saveButton.disabled = false;
         drawEditor();
     }
