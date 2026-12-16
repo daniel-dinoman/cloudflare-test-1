@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orange Platformer - Level Editor</title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #17120d; color: #fff4df; font-family: Arial, sans-serif; display: flex; flex-direction: column; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; background: #24150d; border-bottom: 2px solid #f47c00; flex-wrap: wrap; }
+    h1 { color: #f47c00; font-size: 22px; margin: 0; }
+    button, .link-button { border: 0; border-radius: 7px; padding: 10px 14px; background: #f47c00; color: #fff4df; font-weight: bold; cursor: pointer; text-decoration: none; font-size: 14px; }
+    button:hover, .link-button:hover { background: #ff9b25; }
+    .secondary { background: #68401e; }
+    .secondary:hover { background: #855326; }
+    #workspace { flex: 1; display: flex; justify-content: center; align-items: center; padding: 14px; overflow: hidden; }
+    #editorCanvas { display: block; width: min(100%, 1100px); height: auto; background: #24150d; border: 3px solid #f47c00; border-radius: 8px; cursor: crosshair; touch-action: none; }
+    .hint { text-align: center; color: #d9c4a6; margin: 0 12px 100px; font-size: 13px; }
+    #bottomBar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: center; gap: 10px; padding: 12px; background: #100c09; border-top: 2px solid #f47c00; flex-wrap: wrap; z-index: 5; }
+    .tool { min-width: 120px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #68401e; background: #24150d; }
+    .tool.selected { border-color: #ffad32; background: #57300f; box-shadow: 0 0 0 2px #f47c00; }
+    .swatch { width: 18px; height: 18px; display: inline-block; background: #f47c00; border-radius: 3px; }
+    .spike-swatch { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 18px solid #ff4545; }
+    #saveModal { display: none; position: fixed; inset: 0; background: #000b; z-index: 10; align-items: center; justify-content: center; padding: 16px; }
+    #savePanel { width: min(520px, 100%); max-height: 80vh; overflow: auto; background: #24150d; border: 2px solid #f47c00; border-radius: 12px; padding: 18px; }
+    #savePanel h2 { margin-top: 0; color: #ffad32; }
+    .save-entry { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #68401e; }
+    .save-entry span { overflow-wrap: anywhere; }
+    .save-entry button { padding: 7px 10px; }
+    #emptySaves { color: #cdb99f; }
+    @media (max-width: 600px) { header { justify-content: center; } #bottomBar { gap: 6px; } .tool { min-width: 100px; padding: 9px; } }
+</style>
+</head>
+<body>
+<header>
+    <h1>🍊 Level Editor</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <a class="link-button secondary" href="/games/platformer/">← Back to Platformer</a>
+        <button id="newLevelButton" class="secondary">＋ New Level</button>
+        <button id="saveButton">Save Level</button>
+        <button id="openSavesButton" class="secondary">My Saves</button>
+    </div>
+</header>
+<main id="workspace">
+    <canvas id="editorCanvas" width="900" height="480" aria-label="Level editing grid"></canvas>
+</main>
+<p class="hint">Click to place the selected block. Click and drag to move the camera horizontally. Right-click a placed block to erase it. Your work autosaves when you leave the tab.</p>
+<div id="bottomBar">
+    <button class="tool selected" data-tool="block" id="blockTool"><span class="swatch"></span> Orange Block</button>
+    <button class="tool" data-tool="spike" id="spikeTool"><span class="spike-swatch"></span> Spike</button>
+</div>
+<div id="saveModal" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div id="savePanel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h2 id="saveTitle">Saved Levels</h2>
+            <button id="closeSavesButton" class="secondary">✕</button>
+        </div>
+        <div id="savesList"></div>
+    </div>
+</div>
+<script src="editor.js"></script>
+</body>
+</html>

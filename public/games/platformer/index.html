@@ -5,57 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Orange Platformer</title>
     <style>
-        body {
-            margin: 0;
-            background: #17120d;
-            color: #fff4df;
-            font-family: Arial, sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-        }
+        body { margin: 0; background: #17120d; color: #fff4df; font-family: Arial, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
         h1 { color: #f47c00; }
-        .top-buttons {
-            display: flex;
-            gap: 12px;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-        .back-button {
-            background: #f47c00;
-            color: #fff4df;
-            text-decoration: none;
-            padding: 10px 16px;
-            border-radius: 7px;
-            font-weight: bold;
-            transition: background 0.2s;
-        }
+        .top-buttons { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+        .back-button { background: #f47c00; color: #fff4df; text-decoration: none; padding: 10px 16px; border-radius: 7px; font-weight: bold; transition: background 0.2s; }
         .back-button:hover { background: #ff9b25; }
-        canvas {
-            background: #24150d;
-            border: 3px solid #f47c00;
-            border-radius: 8px;
-            max-width: 95vw;
-        }
+        canvas { background: #24150d; border: 3px solid #f47c00; border-radius: 8px; max-width: 95vw; }
         p { color: #fff4df; }
     </style>
 </head>
 <body>
     <h1>Orange Platformer</h1>
     <div class="top-buttons">
-<div class="top-buttons">
-    <a class="back-button" href="https://orangepeels.club/games/">
-        ← Back to Games
-    </a>
-
-    <a class="back-button" href="/games/platformer/editor/">
-        🛠️ Level Editor
-    </a>
-
-    <h3 id="level">Level 1 / 5</h3>
-</div>
+        <a class="back-button" href="https://orangepeels.club/games/">← Back to Games</a>
+        <a class="back-button" href="/games/platformer/editor/">🛠️ Level Editor</a>
+        <h3 id="level">Level 1 / 5</h3>
+    </div>
     <canvas id="game" width="900" height="500"></canvas>
     <p>Move: A / D or Arrow Keys | Jump: W / Up / Space | Restart: R</p>
     <script src="game.js"></script>
