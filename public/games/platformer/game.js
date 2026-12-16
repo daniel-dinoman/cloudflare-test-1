@@ -6,7 +6,9 @@ const gravity = 0.6;
 const speed = 5;
 const jumpPower = 12;
 
-let currentLevel = 0;
+const PROGRESS_KEY = "orangePlatformerCurrentLevel";
+const savedLevel = Number.parseInt(localStorage.getItem(PROGRESS_KEY), 10);
+let currentLevel = Number.isInteger(savedLevel) && savedLevel >= 0 && savedLevel < 5 ? savedLevel : 0;
 const keys = {};
 
 const player = {
@@ -87,7 +89,16 @@ const levels = [
     }
 ];
 
+function saveProgress() {
+    try {
+        localStorage.setItem(PROGRESS_KEY, String(currentLevel));
+    } catch (error) {
+        console.warn("Could not save platformer progress:", error);
+    }
+}
+
 function loadLevel() {
+    saveProgress();
     player.x = 50;
     player.y = 350;
     player.vx = 0;
@@ -255,6 +266,14 @@ function gameLoop() {
     draw();
     requestAnimationFrame(gameLoop);
 }
+
+// Save progress when the player leaves the page or switches tabs.
+window.addEventListener("pagehide", saveProgress);
+window.addEventListener("beforeunload", saveProgress);
+
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveProgress();
+});
 
 loadLevel();
 gameLoop();
