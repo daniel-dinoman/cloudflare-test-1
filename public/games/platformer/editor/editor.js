@@ -92,15 +92,25 @@ canvas.addEventListener("contextmenu", event => {
 });
 
 function drawFloor() {
+    // Continuous two-cell-high floor, extending with the editor world.
+    const screenStart = 0;
+    ctx.fillStyle = "#754018";
+    ctx.fillRect(screenStart, FLOOR_Y, canvas.width, canvas.height - FLOOR_Y);
+    ctx.fillStyle = "#9b541c";
+    ctx.fillRect(screenStart, FLOOR_Y, canvas.width, 5);
+
     const firstX = Math.floor(cameraX / GRID) * GRID;
     for (let x = firstX; x < cameraX + canvas.width + GRID; x += GRID) {
         for (let y = FLOOR_Y; y < canvas.height; y += GRID) {
             ctx.fillStyle = y === FLOOR_Y ? "#9b541c" : "#754018";
             ctx.fillRect(x - cameraX + 1, y + 1, GRID - 2, GRID - 2);
             ctx.strokeStyle = "#c47a32";
+            ctx.lineWidth = 1;
             ctx.strokeRect(x - cameraX + 1, y + 1, GRID - 2, GRID - 2);
         }
     }
+    ctx.fillStyle = "#ffad32";
+    ctx.fillRect(0, FLOOR_Y, canvas.width, 3);
 }
 
 function drawObjects() {
@@ -183,7 +193,7 @@ function updatePlay(dt) {
     if ((keys.w || keys.arrowup || keys[" "]) && player.grounded) {
         player.vy = -11.5; player.grounded = false;
     }
-    player.x += player.vx * step;
+    player.x = Math.max(0, player.x + player.vx * step);
     player.rotation += player.vx * step / 16;
     player.vy += 0.58 * step;
     const oldY = player.y;
@@ -215,6 +225,12 @@ function updatePlay(dt) {
     // Scroll horizontally as the orange approaches the right side.
     const targetCamera = Math.max(0, player.x - canvas.width * 0.62);
     cameraX += (targetCamera - cameraX) * Math.min(1, 0.16 * step);
+}
+
+
+function draw() {
+    if (playMode) drawPlay();
+    else drawEditor();
 }
 
 function frame(timestamp) {
@@ -298,14 +314,18 @@ function restoreDraft() {
 function togglePlay() {
     if (!playMode) {
         // Save to the named saves list and draft before entering playtest.
-        if (!saveLevel(true)) { alert("Could not save this level, so playtest was not started."); return; }
-        playMode = true; respawnPlayer();
+        autosaveDraft();
+        saveLevel(true); // Attempt a named save; playtest still works if browser storage is unavailable.
+        playMode = true;
+        keys = {};
+        respawnPlayer();
         playButton.textContent = "■ Back to Editor";
         blockTool.disabled = true; spikeTool.disabled = true;
         saveButton.disabled = true;
         drawPlay();
     } else {
-        playMode = false; keys = {};
+        playMode = false;
+        keys = {};
         playButton.textContent = "▶ Play";
         blockTool.disabled = false; spikeTool.disabled = false;
         saveButton.disabled = false;
