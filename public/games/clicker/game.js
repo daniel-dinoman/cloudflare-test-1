@@ -881,7 +881,7 @@ document.addEventListener("keydown", function(event) {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
 
     if (event.key === "Enter") {
-        const match = secretCodeInput.match(/^PEELSFREE(\d+)$/);
+        const match = secretCodeInput.match(/^peelsfree(\d+)$/i);
 
         if (match) {
             const amount = Number(match[1]);
@@ -893,7 +893,7 @@ document.addEventListener("keydown", function(event) {
                 updateDisplay();
                 saveGame();
 
-                console.log("🍊 Secret code activated!");
+                console.log("Secret cheat code activated!");
             }
         }
 
@@ -902,9 +902,8 @@ document.addEventListener("keydown", function(event) {
     }
 
     if (event.key.length === 1) {
-        secretCodeInput += event.key.toUpperCase();
+        secretCodeInput += event.key.toLowerCase();
 
-        // Prevent the buffer from growing forever.
         if (secretCodeInput.length > 30) {
             secretCodeInput = secretCodeInput.slice(-30);
         }
