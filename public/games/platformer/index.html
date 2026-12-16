@@ -1,0 +1,47 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orange Platformer</title>
+    <style>
+        body {
+            margin: 0;
+            background: #17120d;
+            color: #fff4df;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: #f47c00;
+        }
+
+        canvas {
+            background: #24150d;
+            border: 3px solid #f47c00;
+            border-radius: 8px;
+            max-width: 95vw;
+        }
+
+        p {
+            color: #fff4df;
+        }
+    </style>
+</head>
+<body>
+    <h1>Orange Platformer</h1>
+    <h3 id="level">Level 1 / 5</h3>
+
+    <canvas id="game" width="900" height="500"></canvas>
+
+    <p>Move: A / D or Arrow Keys | Jump: W / Up / Space | Restart: R</p>
+
+    <script src="game.js"></script>
+</body>
+</html>
