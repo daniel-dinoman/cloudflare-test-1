@@ -52,6 +52,7 @@ const perSecondSmall = document.getElementById("perSecondSmall");
 const upgradeCount = document.getElementById("upgradeCount");
 const clickText = document.getElementById("clickText");
 const resetSaveButton = document.getElementById("resetSave");
+const majorUpgradeList = document.getElementById("majorUpgradeList");
 
 
 // ==========================================
@@ -59,6 +60,41 @@ const resetSaveButton = document.getElementById("resetSave");
 // ==========================================
 
 const COST_MULTIPLIER = 1.15;
+
+const majorUpgradeData = {
+    orangeEmpire: {
+        name: "🏰 Orange Empire",
+        description: "Doubles all click power and passive production.",
+        cost: 1000000,
+        multiplier: 2
+    },
+    industrialRevolution: {
+        name: "🏭 Industrial Revolution",
+        description: "Triples all orange production.",
+        cost: 100000000,
+        multiplier: 3
+    },
+    orbitalHarvest: {
+        name: "🛰️ Orbital Harvest",
+        description: "Multiplies all production by 5.",
+        cost: 10000000000,
+        multiplier: 5
+    },
+    citrusDimension: {
+        name: "🌀 Citrus Dimension",
+        description: "Multiplies all production by 10.",
+        cost: 1000000000000,
+        multiplier: 10
+    },
+    orangeAscension: {
+        name: "👑 Orange Ascension",
+        description: "Multiplies all production by 25.",
+        cost: 100000000000000,
+        multiplier: 25
+    }
+};
+
+let majorUpgradesOwned = {};
 
 
 const upgradeData = {
@@ -300,24 +336,33 @@ function getUpgradeCost(type) {
 // CALCULATE STATS
 // ==========================================
 
+function getMajorUpgradeMultiplier() {
+    let multiplier = 1;
+
+    for (const type in majorUpgradesOwned) {
+        if (majorUpgradesOwned[type]) {
+            multiplier *= majorUpgradeData[type].multiplier;
+        }
+    }
+
+    return multiplier;
+}
+
 function calculateStats() {
-
-    perClick = 1;
-
-    orangesPerSecond = 0;
+    let basePerClick = 1;
+    let basePerSecond = 0;
 
     for (const type in upgrades) {
-
         const data = upgradeData[type];
 
-        perClick +=
-            upgrades[type] *
-            data.click;
-
-        orangesPerSecond +=
-            upgrades[type] *
-            data.passive;
+        basePerClick += upgrades[type] * data.click;
+        basePerSecond += upgrades[type] * data.passive;
     }
+
+    const multiplier = getMajorUpgradeMultiplier();
+
+    perClick = basePerClick * multiplier;
+    orangesPerSecond = basePerSecond * multiplier;
 }
 
 
@@ -348,10 +393,14 @@ function updateDisplay() {
         totalUpgrades += upgrades[type];
     }
 
-    upgradeCount.textContent =
-        totalUpgrades;
+    for (const type in majorUpgradesOwned) {
+        if (majorUpgradesOwned[type]) totalUpgrades++;
+    }
+
+    upgradeCount.textContent = totalUpgrades;
 
     updateShop();
+    updateMajorUpgradeShop();
 }
 
 
@@ -495,6 +544,56 @@ for (const type in extraUpgradeInfo) {
 
 
 // ==========================================
+// ONE-TIME MAJOR UPGRADES
+// ==========================================
+
+const majorUpgradeButtons = {};
+
+for (const type in majorUpgradeData) {
+    const data = majorUpgradeData[type];
+    const button = document.createElement("button");
+
+    button.className = "major-upgrade";
+    button.type = "button";
+    button.innerHTML = `
+        <span class="upgrade-name">${data.name}</span>
+        <span class="upgrade-description">${data.description}</span>
+        <span class="upgrade-cost"></span>
+    `;
+
+    button.addEventListener("click", function() {
+        if (majorUpgradesOwned[type]) return;
+        if (oranges < data.cost) return;
+
+        oranges -= data.cost;
+        majorUpgradesOwned[type] = true;
+
+        updateDisplay();
+        saveGame();
+    });
+
+    majorUpgradeList.appendChild(button);
+    majorUpgradeButtons[type] = button;
+}
+
+function updateMajorUpgradeShop() {
+    for (const type in majorUpgradeButtons) {
+        const button = majorUpgradeButtons[type];
+        const data = majorUpgradeData[type];
+        const owned = !!majorUpgradesOwned[type];
+
+        button.disabled = owned || oranges < data.cost;
+        button.classList.toggle("owned", owned);
+
+        const costText = button.querySelector(".upgrade-cost");
+        costText.textContent = owned
+            ? "OWNED ✓"
+            : "Cost: " + formatNumber(data.cost) + " 🍊";
+    }
+}
+
+
+// ==========================================
 // BUY UPGRADES
 // ==========================================
 
@@ -589,6 +688,8 @@ function saveGame() {
 
         upgrades: upgrades,
 
+        majorUpgradesOwned: majorUpgradesOwned,
+
         lastSave: Date.now()
     };
 
@@ -643,6 +744,14 @@ function loadGame() {
         }
 
 
+        // Load one-time major upgrades (older saves simply have none).
+        majorUpgradesOwned = {};
+        if (data.majorUpgradesOwned) {
+            for (const type in majorUpgradeData) {
+                majorUpgradesOwned[type] = data.majorUpgradesOwned[type] === true;
+            }
+        }
+
         // Recalculate stats
 
         calculateStats();
@@ -670,6 +779,8 @@ function loadGame() {
         for (const type in upgrades) {
             upgrades[type] = 0;
         }
+
+        majorUpgradesOwned = {};
 
         updateDisplay();
     }
@@ -718,6 +829,8 @@ resetSaveButton.addEventListener(
         for (const type in upgrades) {
             upgrades[type] = 0;
         }
+
+        majorUpgradesOwned = {};
 
 
         // Update screen
