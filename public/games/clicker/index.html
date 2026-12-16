@@ -402,6 +402,69 @@
             color: #fff3dc;
         }
 
+
+        /* ONE-TIME MAJOR UPGRADES */
+        .major-upgrades {
+            margin: 0 0 22px;
+            padding: 13px;
+            background: #3a230f;
+            border: 3px solid #b85b0b;
+            border-radius: 12px;
+            box-shadow: 0 4px 0 #6f350b;
+        }
+
+        .major-upgrades h3 {
+            margin: 0 0 5px;
+            color: #ffad32;
+            text-align: center;
+            font-size: 19px;
+        }
+
+        .major-upgrades p {
+            margin: 0 0 12px;
+            color: #e4bd8c;
+            text-align: center;
+            font-size: 12px;
+        }
+
+        .major-upgrade {
+            display: block;
+            width: 100%;
+            min-height: 82px;
+            margin-bottom: 9px;
+            padding: 11px;
+            background: #4a2b12;
+            color: #fff4df;
+            border: 2px solid #c97819;
+            border-radius: 9px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .major-upgrade:last-child {
+            margin-bottom: 0;
+        }
+
+        .major-upgrade:hover:not(:disabled) {
+            background: #60370f;
+        }
+
+        .major-upgrade:disabled {
+            opacity: 0.48;
+            cursor: not-allowed;
+        }
+
+        .major-upgrade.owned {
+            background: #2c3a18;
+            border-color: #78913d;
+            opacity: 0.85;
+        }
+
+        .major-upgrade.owned .upgrade-name,
+        .major-upgrade.owned .upgrade-cost {
+            color: #c4e28a;
+        }
+
         /* MOBILE */
 
         @media (max-width: 850px) {
@@ -528,6 +591,12 @@
         <!-- SHOP -->
 
         <aside class="shop">
+
+            <section class="major-upgrades">
+                <h3>⭐ MAJOR UPGRADES</h3>
+                <p>One-time purchases with huge permanent boosts.</p>
+                <div id="majorUpgradeList"></div>
+            </section>
 
             <h2>ORANGE UPGRADES</h2>
 
