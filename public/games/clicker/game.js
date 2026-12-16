@@ -871,7 +871,45 @@ window.addEventListener(
 // ==========================================
 
 loadGame();
+// ==========================================
+// SECRET CHEAT CODE
+// ==========================================
 
+let secretCodeInput = "";
+
+document.addEventListener("keydown", function(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+
+    if (event.key === "Enter") {
+        const match = secretCodeInput.match(/^PEELSFREE(\d+)$/);
+
+        if (match) {
+            const amount = Number(match[1]);
+
+            if (Number.isSafeInteger(amount) && amount > 0) {
+                oranges += amount;
+                totalOranges += amount;
+
+                updateDisplay();
+                saveGame();
+
+                console.log("🍊 Secret code activated!");
+            }
+        }
+
+        secretCodeInput = "";
+        return;
+    }
+
+    if (event.key.length === 1) {
+        secretCodeInput += event.key.toUpperCase();
+
+        // Prevent the buffer from growing forever.
+        if (secretCodeInput.length > 30) {
+            secretCodeInput = secretCodeInput.slice(-30);
+        }
+    }
+});
 console.log(
     "🍊 Orange Clicker loaded!"
 );
