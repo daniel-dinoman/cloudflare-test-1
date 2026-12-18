@@ -31,6 +31,13 @@
     .save-name-form input, .rename-input { min-width: 0; flex: 1; padding: 10px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
     .rename-editor { display: flex; gap: 6px; flex: 1; min-width: 150px; }
     #emptySaves { color: #cdb99f; }
+    #objectEditModal { display: none; position: fixed; inset: 0; background: #000b; z-index: 20; align-items: center; justify-content: center; padding: 16px; }
+    #objectEditPanel { width: min(360px, 100%); background: #24150d; border: 2px solid #f47c00; border-radius: 12px; padding: 20px; }
+    #objectEditPanel h2 { margin: 0 0 16px; color: #ffad32; }
+    #objectEditForm { display: grid; gap: 12px; }
+    #objectEditForm label { color: #fff4df; font-weight: bold; }
+    #objectRotationInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
+    .edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
     @media (max-width: 600px) { header { justify-content: center; } #bottomBar { gap: 6px; } .tool { min-width: 100px; padding: 9px; } }
 </style>
 </head>
@@ -48,7 +55,7 @@
 <main id="workspace">
     <canvas id="editorCanvas" width="900" height="480" tabindex="0" aria-label="Level editing grid"></canvas>
 </main>
-<p class="hint">Place blocks, spikes, and a green exit door above the two-row floor. Click and drag to scroll horizontally. Right-click to erase. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
+<p class="hint">Place blocks, spikes, and a green exit door above the two-row floor. Click an existing object to edit its rotation. Click and drag to scroll horizontally. Right-click to erase. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
 <div id="bottomBar">
     <button class="tool selected" data-tool="block" id="blockTool"><span class="swatch"></span> Orange Block</button>
     <button class="tool" data-tool="spike" id="spikeTool"><span class="spike-swatch"></span> Spike</button>
@@ -65,6 +72,19 @@
             <button type="submit" id="confirmSaveButton">Save Level</button>
         </form>
         <div id="savesList"></div>
+    </div>
+</div>
+<div id="objectEditModal" role="dialog" aria-modal="true" aria-labelledby="objectEditTitle">
+    <div id="objectEditPanel">
+        <h2 id="objectEditTitle">Edit Block</h2>
+        <form id="objectEditForm">
+            <label for="objectRotationInput">Rotation (degrees)</label>
+            <input id="objectRotationInput" type="number" min="0" max="359" step="1" value="0" required>
+            <div class="edit-actions">
+                <button type="button" id="cancelObjectEditButton" class="secondary">Cancel</button>
+                <button type="submit">Apply</button>
+            </div>
+        </form>
     </div>
 </div>
 <script src="editor.js"></script>

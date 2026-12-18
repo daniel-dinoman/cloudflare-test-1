@@ -27,6 +27,42 @@ const playButton = document.getElementById("playButton");
 const saveButton = document.getElementById("saveButton");
 const saveNameForm = document.getElementById("saveNameForm");
 const saveNameInput = document.getElementById("saveNameInput");
+const objectEditModal = document.getElementById("objectEditModal");
+const objectRotationInput = document.getElementById("objectRotationInput");
+const objectEditTitle = document.getElementById("objectEditTitle");
+let editingObject = null;
+
+function openObjectEditor(object) {
+    editingObject = object;
+    objectEditTitle.textContent = `Edit ${object.type === "block" ? "Orange Block" : object.type === "spike" ? "Spike" : "Green Door"}`;
+    objectRotationInput.value = String(Number(object.rotation) || 0);
+    objectEditModal.style.display = "flex";
+    objectRotationInput.focus();
+    objectRotationInput.select();
+}
+
+function closeObjectEditor() {
+    objectEditModal.style.display = "none";
+    editingObject = null;
+}
+
+document.getElementById("cancelObjectEditButton").addEventListener("click", closeObjectEditor);
+document.getElementById("objectEditForm").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!editingObject) return closeObjectEditor();
+    const value = Number(objectRotationInput.value);
+    if (!Number.isFinite(value)) {
+        objectRotationInput.focus();
+        return;
+    }
+    editingObject.rotation = ((value % 360) + 360) % 360;
+    autosaveDraft();
+    closeObjectEditor();
+    drawEditor();
+});
+objectEditModal.addEventListener("click", event => {
+    if (event.target === objectEditModal) closeObjectEditor();
+});
 
 function setTool(tool) {
     selectedTool = tool;
@@ -78,7 +114,14 @@ canvas.addEventListener("pointerup", event => {
     if (!pointerStart || playMode) return;
     if (!didDrag) {
         const point = screenToWorld(event);
-        addObjectAt(point.x, point.y);
+        const cellX = Math.floor(point.x / GRID) * GRID;
+        const cellY = Math.floor(point.y / GRID) * GRID;
+        const existingObject = objects.find(object => object.x === cellX && object.y === cellY);
+        if (existingObject) {
+            openObjectEditor(existingObject);
+        } else {
+            addObjectAt(point.x, point.y);
+        }
     }
     pointerStart = null;
     didDrag = false;
@@ -123,29 +166,38 @@ function drawObjects() {
     for (const object of objects) {
         const sx = object.x - cameraX;
         if (sx + object.w < 0 || sx > canvas.width) continue;
+
+        // Rotation is stored on each object, so it is preserved by saves and drafts.
+        ctx.save();
+        ctx.translate(sx + object.w / 2, object.y + object.h / 2);
+        ctx.rotate(((Number(object.rotation) || 0) * Math.PI) / 180);
+        const left = -object.w / 2;
+        const top = -object.h / 2;
+
         if (object.type === "block") {
             ctx.fillStyle = "#f47c00";
-            ctx.fillRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+            ctx.fillRect(left + 2, top + 2, object.w - 4, object.h - 4);
             ctx.fillStyle = "#ffad32";
-            ctx.fillRect(sx + 4, object.y + 4, object.w - 8, 5);
+            ctx.fillRect(left + 4, top + 4, object.w - 8, 5);
             ctx.strokeStyle = "#a84d00";
-            ctx.strokeRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+            ctx.strokeRect(left + 2, top + 2, object.w - 4, object.h - 4);
         } else if (object.type === "door") {
             ctx.fillStyle = "#238b3b";
-            ctx.fillRect(sx + 5, object.y + 2, object.w - 10, object.h - 2);
+            ctx.fillRect(left + 5, top + 2, object.w - 10, object.h - 2);
             ctx.fillStyle = "#55dd55";
-            ctx.fillRect(sx + 8, object.y + 5, object.w - 16, object.h - 8);
+            ctx.fillRect(left + 8, top + 5, object.w - 16, object.h - 8);
             ctx.fillStyle = "#174d25";
-            ctx.beginPath(); ctx.arc(sx + object.w - 13, object.y + object.h / 2, 2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(object.w / 2 - 13, 0, 2, 0, Math.PI * 2); ctx.fill();
         } else if (object.type === "spike") {
             ctx.fillStyle = "#ff4545";
             ctx.beginPath();
-            ctx.moveTo(sx + 3, object.y + object.h - 3);
-            ctx.lineTo(sx + object.w / 2, object.y + 3);
-            ctx.lineTo(sx + object.w - 3, object.y + object.h - 3);
+            ctx.moveTo(left + 3, top + object.h - 3);
+            ctx.lineTo(0, top + 3);
+            ctx.lineTo(left + object.w - 3, top + object.h - 3);
             ctx.closePath(); ctx.fill();
             ctx.strokeStyle = "#a92323"; ctx.stroke();
         }
+        ctx.restore();
     }
 }
 
