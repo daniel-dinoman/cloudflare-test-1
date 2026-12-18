@@ -10,6 +10,7 @@ let cameraX = 0;
 let objects = [];
 let levelName = "Untitled Level";
 let currentSaveId = null;
+let hideSharedBlockOutlines = true;
 let pointerStart = null;
 let didDrag = false;
 let dragCameraStart = 0;
@@ -31,6 +32,13 @@ const objectEditModal = document.getElementById("objectEditModal");
 const objectRotationInput = document.getElementById("objectRotationInput");
 const objectEditTitle = document.getElementById("objectEditTitle");
 let editingObject = null;
+const hideSharedOutlinesInput = document.getElementById("hideSharedOutlinesInput");
+hideSharedOutlinesInput.checked = hideSharedBlockOutlines;
+hideSharedOutlinesInput.addEventListener("change", () => {
+    hideSharedBlockOutlines = hideSharedOutlinesInput.checked;
+    autosaveDraft();
+    drawEditor();
+});
 
 function openObjectEditor(object) {
     editingObject = object;
@@ -180,7 +188,34 @@ function drawObjects() {
             ctx.fillRect(left, top, object.w, object.h);
             ctx.lineWidth = 1;
             ctx.strokeStyle = "#a84d00";
-            ctx.strokeRect(left + 0.5, top + 0.5, object.w - 1, object.h - 1);
+            const hasTouchingBlock = (side) => objects.some(other => {
+                if (other === object || other.type !== "block") return false;
+                const verticalOverlap = object.y < other.y + other.h && object.y + object.h > other.y;
+                const horizontalOverlap = object.x < other.x + other.w && object.x + object.w > other.x;
+                if (side === "left") return Math.abs((other.x + other.w) - object.x) < 0.01 && verticalOverlap;
+                if (side === "right") return Math.abs((object.x + object.w) - other.x) < 0.01 && verticalOverlap;
+                if (side === "top") return Math.abs((other.y + other.h) - object.y) < 0.01 && horizontalOverlap;
+                return Math.abs((object.y + object.h) - other.y) < 0.01 && horizontalOverlap;
+            });
+            const hide = hideSharedBlockOutlines;
+            ctx.beginPath();
+            if (!hide || !hasTouchingBlock("top")) {
+                ctx.moveTo(left + 0.5, top + 0.5);
+                ctx.lineTo(left + object.w - 0.5, top + 0.5);
+            }
+            if (!hide || !hasTouchingBlock("right")) {
+                ctx.moveTo(left + object.w - 0.5, top + 0.5);
+                ctx.lineTo(left + object.w - 0.5, top + object.h - 0.5);
+            }
+            if (!hide || !hasTouchingBlock("bottom")) {
+                ctx.moveTo(left + object.w - 0.5, top + object.h - 0.5);
+                ctx.lineTo(left + 0.5, top + object.h - 0.5);
+            }
+            if (!hide || !hasTouchingBlock("left")) {
+                ctx.moveTo(left + 0.5, top + object.h - 0.5);
+                ctx.lineTo(left + 0.5, top + 0.5);
+            }
+            ctx.stroke();
         } else if (object.type === "door") {
             ctx.fillStyle = "#238b3b";
             ctx.fillRect(left + 5, top + 2, object.w - 10, object.h - 2);
@@ -332,7 +367,7 @@ function getSavedLevels() {
     catch { return []; }
 }
 function autosaveDraft() {
-    const draft = { name: levelName, objects, cameraX, saveId: currentSaveId, updatedAt: Date.now() };
+    const draft = { name: levelName, objects, cameraX, saveId: currentSaveId, hideSharedBlockOutlines, updatedAt: Date.now() };
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
     catch (error) { console.warn("Could not autosave draft", error); }
 }
@@ -360,6 +395,7 @@ function saveLevel(name, silent = false) {
         id: entryIndex >= 0 ? saves[entryIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
         name: levelName,
         objects: objects.map(o => ({ ...o })),
+        hideSharedBlockOutlines,
         updatedAt: Date.now()
     };
     if (entryIndex >= 0) saves[entryIndex] = entry;
@@ -402,7 +438,7 @@ saveNameForm.addEventListener("submit", event => {
 
 document.getElementById("newLevelButton").addEventListener("click", () => {
     if (objects.length && !confirm("Start a new empty level? Your current work is kept in the autosave draft.")) return;
-    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; currentSaveId = null; autosaveDraft(); drawEditor();
+    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; currentSaveId = null; hideSharedBlockOutlines = true; hideSharedOutlinesInput.checked = true; autosaveDraft(); drawEditor();
 });
 
 document.getElementById("openSavesButton").addEventListener("click", openSaves);
@@ -424,6 +460,8 @@ function openSaves() {
             objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y) : [];
             levelName = save.name || "Untitled Level";
             currentSaveId = save.id;
+            hideSharedBlockOutlines = save.hideSharedBlockOutlines !== false;
+            hideSharedOutlinesInput.checked = hideSharedBlockOutlines;
             cameraX = 0;
             saveModal.style.display = "none";
             autosaveDraft();
@@ -477,6 +515,8 @@ function restoreDraft() {
         if (draft && Array.isArray(draft.objects)) {
             objects = draft.objects.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.y < FLOOR_Y);
             levelName = draft.name || "Untitled Level"; currentSaveId = draft.saveId || null; cameraX = Math.max(0, Number(draft.cameraX) || 0);
+            hideSharedBlockOutlines = draft.hideSharedBlockOutlines !== false;
+            hideSharedOutlinesInput.checked = hideSharedBlockOutlines;
         }
     } catch (error) { console.warn("Could not restore editor draft", error); }
 }
