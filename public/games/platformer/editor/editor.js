@@ -175,12 +175,12 @@ function drawObjects() {
         const top = -object.h / 2;
 
         if (object.type === "block") {
+            // Fill the entire tile so neighboring blocks meet with no gaps.
             ctx.fillStyle = "#f47c00";
-            ctx.fillRect(left + 2, top + 2, object.w - 4, object.h - 4);
-            ctx.fillStyle = "#ffad32";
-            ctx.fillRect(left + 4, top + 4, object.w - 8, 5);
+            ctx.fillRect(left, top, object.w, object.h);
+            ctx.lineWidth = 1;
             ctx.strokeStyle = "#a84d00";
-            ctx.strokeRect(left + 2, top + 2, object.w - 4, object.h - 4);
+            ctx.strokeRect(left + 0.5, top + 0.5, object.w - 1, object.h - 1);
         } else if (object.type === "door") {
             ctx.fillStyle = "#238b3b";
             ctx.fillRect(left + 5, top + 2, object.w - 10, object.h - 2);
