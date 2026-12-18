@@ -286,7 +286,13 @@ function autosaveDraft() {
 }
 function saveLevel(name, silent = false) {
     const saves = getSavedLevels();
+    // Prefer the exact save ID from a loaded level. If the draft lost that ID,
+    // fall back to the loaded level's name so Save still updates its existing entry.
     let entryIndex = currentSaveId ? saves.findIndex(save => save.id === currentSaveId) : -1;
+    if (entryIndex < 0 && levelName && levelName !== "Untitled Level") {
+        entryIndex = saves.findIndex(save => save.name === levelName);
+        if (entryIndex >= 0) currentSaveId = saves[entryIndex].id;
+    }
     if (entryIndex < 0 && silent) return false;
 
     if (typeof name === "string") {
@@ -323,7 +329,11 @@ function saveLevel(name, silent = false) {
 }
 
 saveButton.addEventListener("click", () => {
-    if (currentSaveId && getSavedLevels().some(save => save.id === currentSaveId)) {
+    const saves = getSavedLevels();
+    const alreadySaved = saves.some(save => save.id === currentSaveId) ||
+        (levelName !== "Untitled Level" && saves.some(save => save.name === levelName));
+    if (alreadySaved) {
+        // Save directly over the existing level using its current name.
         saveLevel(levelName);
         openSaves();
         return;
