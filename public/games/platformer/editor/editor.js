@@ -333,9 +333,9 @@ saveButton.addEventListener("click", () => {
     const alreadySaved = saves.some(save => save.id === currentSaveId) ||
         (levelName !== "Untitled Level" && saves.some(save => save.name === levelName));
     if (alreadySaved) {
-        // Save directly over the existing level using its current name.
+        // Update the currently loaded save silently; the saves menu is only
+        // needed when the user must name a brand-new level.
         saveLevel(levelName);
-        openSaves();
         return;
     }
     saveNameInput.value = levelName === "Untitled Level" ? "" : levelName;
@@ -345,7 +345,7 @@ saveButton.addEventListener("click", () => {
 
 saveNameForm.addEventListener("submit", event => {
     event.preventDefault();
-    if (saveLevel(saveNameInput.value)) openSaves();
+    saveLevel(saveNameInput.value);
 });
 
 document.getElementById("newLevelButton").addEventListener("click", () => {
