@@ -39,6 +39,8 @@
     #objectRotationInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
     .outline-toggle { display: flex; align-items: center; gap: 9px; color: #fff4df; font-size: 14px; font-weight: normal; }
     .outline-toggle input { width: 18px; height: 18px; accent-color: #f47c00; }
+    #collisionSettings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 10px; border: 1px solid #68401e; border-radius: 8px; }
+    #collisionSettings .outline-toggle { font-weight: normal; }
     .edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
     @media (max-width: 600px) { header { justify-content: center; } #bottomBar { gap: 6px; } .tool { min-width: 100px; padding: 9px; } }
 </style>
@@ -83,9 +85,15 @@
             <label for="objectRotationInput">Rotation (degrees)</label>
             <input id="objectRotationInput" type="number" min="0" max="359" step="1" value="0" required>
             <label class="outline-toggle" id="objectOutlineToggle">
-                <input id="objectHideOutlinesInput" type="checkbox" checked>
+                <input id="objectHideOutlinesInput" type="checkbox">
                 Hide outlines where orange blocks touch
             </label>
+            <div id="collisionSettings" style="display:none;">
+                <label class="outline-toggle"><input id="collisionLeftInput" type="checkbox" checked> Left</label>
+                <label class="outline-toggle"><input id="collisionRightInput" type="checkbox" checked> Right</label>
+                <label class="outline-toggle"><input id="collisionTopInput" type="checkbox" checked> Top</label>
+                <label class="outline-toggle"><input id="collisionBottomInput" type="checkbox" checked> Bottom</label>
+            </div>
             <div class="edit-actions">
                 <button type="button" id="cancelObjectEditButton" class="secondary">Cancel</button>
                 <button type="submit">Apply</button>

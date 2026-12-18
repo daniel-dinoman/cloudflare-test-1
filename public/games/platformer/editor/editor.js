@@ -34,6 +34,13 @@ const objectEditTitle = document.getElementById("objectEditTitle");
 let editingObject = null;
 const objectHideOutlinesInput = document.getElementById("objectHideOutlinesInput");
 const objectOutlineToggle = document.getElementById("objectOutlineToggle");
+const collisionSettings = document.getElementById("collisionSettings");
+const collisionInputs = {
+    left: document.getElementById("collisionLeftInput"),
+    right: document.getElementById("collisionRightInput"),
+    top: document.getElementById("collisionTopInput"),
+    bottom: document.getElementById("collisionBottomInput")
+};
 
 function openObjectEditor(targetObjects) {
     const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
@@ -45,7 +52,11 @@ function openObjectEditor(targetObjects) {
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
     objectRotationInput.disabled = false;
     objectOutlineToggle.style.display = allBlocks ? "flex" : "none";
-    objectHideOutlinesInput.checked = targets.every(object => object.hideTouchingOutlines !== false);
+    collisionSettings.style.display = allBlocks ? "grid" : "none";
+    objectHideOutlinesInput.checked = targets.every(object => object.hideTouchingOutlines === true);
+    for (const side of Object.keys(collisionInputs)) {
+        collisionInputs[side].checked = targets.every(object => !object.collisions || object.collisions[side] !== false);
+    }
     objectEditModal.style.display = "flex";
     objectRotationInput.focus();
     objectRotationInput.select();
@@ -70,7 +81,11 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
     const rotation = ((value % 360) + 360) % 360;
     for (const object of targets) {
         object.rotation = rotation;
-        if (object.type === "block") object.hideTouchingOutlines = objectHideOutlinesInput.checked;
+        if (object.type === "block") {
+            object.hideTouchingOutlines = objectHideOutlinesInput.checked;
+            object.collisions = { left: true, right: true, top: true, bottom: true, ...(object.collisions || {}) };
+            for (const side of Object.keys(collisionInputs)) object.collisions[side] = collisionInputs[side].checked;
+        }
     }
     autosaveDraft();
     closeObjectEditor();
@@ -104,7 +119,7 @@ function addObjectAt(worldX, worldY) {
     // The bottom two grid rows are reserved for the solid floor.
     if (y < 0 || y >= FLOOR_Y) return;
     objects = objects.filter(object => !(object.x === x && object.y === y));
-    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, ...(selectedTool === "block" ? { hideTouchingOutlines: true } : {}) });
+    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, ...(selectedTool === "block" ? { hideTouchingOutlines: false, collisions: { left: true, right: true, top: true, bottom: true } } : {}) });
     autosaveDraft();
 }
 
@@ -220,7 +235,7 @@ function drawObjects() {
             });
             const shouldShowEdge = side => {
                 const neighbor = touchingBlock(side);
-                return !(object.hideTouchingOutlines !== false && neighbor && neighbor.hideTouchingOutlines !== false);
+                return !(object.hideTouchingOutlines === true && neighbor && neighbor.hideTouchingOutlines === true);
             };
             ctx.beginPath();
             if (shouldShowEdge("top")) {
@@ -344,8 +359,8 @@ function updatePlay(dt) {
         if (object.type !== "block") continue;
         const solid = { x: object.x, y: object.y, w: object.w, h: object.h };
         if (!rectsOverlap(player, solid)) continue;
-        if (player.vx > 0 && oldX + player.w <= solid.x + 2) player.x = solid.x - player.w;
-        else if (player.vx < 0 && oldX >= solid.x + solid.w - 2) player.x = solid.x + solid.w;
+        if (player.vx > 0 && object.collisions?.left !== false && oldX + player.w <= solid.x + 2) player.x = solid.x - player.w;
+        else if (player.vx < 0 && object.collisions?.right !== false && oldX >= solid.x + solid.w - 2) player.x = solid.x + solid.w;
     }
     player.rotation += player.vx * step / 16;
 
@@ -363,9 +378,9 @@ function updatePlay(dt) {
         if (object.type !== "block") continue;
         const solid = { x: object.x, y: object.y, w: object.w, h: object.h };
         if (!rectsOverlap(player, solid)) continue;
-        if (player.vy >= 0 && oldY + player.h <= solid.y + 3) {
+        if (player.vy >= 0 && object.collisions?.top !== false && oldY + player.h <= solid.y + 3) {
             player.y = solid.y - player.h; player.vy = 0; player.grounded = true;
-        } else if (player.vy < 0 && oldY >= solid.y + solid.h - 3) {
+        } else if (player.vy < 0 && object.collisions?.bottom !== false && oldY >= solid.y + solid.h - 3) {
             player.y = solid.y + solid.h; player.vy = 0;
         }
     }
@@ -493,7 +508,10 @@ function openSaves() {
             objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y).map(o => ({
                 ...o,
                 ...(o.type === "block" && o.hideTouchingOutlines === undefined
-                    ? { hideTouchingOutlines: save.hideSharedBlockOutlines !== false }
+                    ? { hideTouchingOutlines: save.hideSharedBlockOutlines === true }
+                    : {}),
+                ...(o.type === "block" && !o.collisions
+                    ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             })) : [];
             selectedObjects.clear();
@@ -553,7 +571,10 @@ function restoreDraft() {
             objects = draft.objects.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.y < FLOOR_Y).map(o => ({
                 ...o,
                 ...(o.type === "block" && o.hideTouchingOutlines === undefined
-                    ? { hideTouchingOutlines: draft.hideSharedBlockOutlines !== false }
+                    ? { hideTouchingOutlines: draft.hideSharedBlockOutlines === true }
+                    : {}),
+                ...(o.type === "block" && !o.collisions
+                    ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             }));
             selectedObjects.clear();
