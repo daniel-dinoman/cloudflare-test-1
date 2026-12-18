@@ -10,8 +10,8 @@ let cameraX = 0;
 let objects = [];
 let levelName = "Untitled Level";
 let currentSaveId = null;
-let hideSharedBlockOutlines = true;
 let pointerStart = null;
+let selectedObjects = new Set();
 let didDrag = false;
 let dragCameraStart = 0;
 let playMode = false;
@@ -32,18 +32,20 @@ const objectEditModal = document.getElementById("objectEditModal");
 const objectRotationInput = document.getElementById("objectRotationInput");
 const objectEditTitle = document.getElementById("objectEditTitle");
 let editingObject = null;
-const hideSharedOutlinesInput = document.getElementById("hideSharedOutlinesInput");
-hideSharedOutlinesInput.checked = hideSharedBlockOutlines;
-hideSharedOutlinesInput.addEventListener("change", () => {
-    hideSharedBlockOutlines = hideSharedOutlinesInput.checked;
-    autosaveDraft();
-    drawEditor();
-});
+const objectHideOutlinesInput = document.getElementById("objectHideOutlinesInput");
+const objectOutlineToggle = document.getElementById("objectOutlineToggle");
 
-function openObjectEditor(object) {
-    editingObject = object;
-    objectEditTitle.textContent = `Edit ${object.type === "block" ? "Orange Block" : object.type === "spike" ? "Spike" : "Green Door"}`;
-    objectRotationInput.value = String(Number(object.rotation) || 0);
+function openObjectEditor(targetObjects) {
+    const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
+    editingObject = targets;
+    const allBlocks = targets.every(object => object.type === "block");
+    objectEditTitle.textContent = targets.length > 1
+        ? `Edit ${targets.length} Selected Blocks`
+        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : "Green Door"}`;
+    objectRotationInput.value = String(Number(targets[0].rotation) || 0);
+    objectRotationInput.disabled = false;
+    objectOutlineToggle.style.display = allBlocks ? "flex" : "none";
+    objectHideOutlinesInput.checked = targets.every(object => object.hideTouchingOutlines !== false);
     objectEditModal.style.display = "flex";
     objectRotationInput.focus();
     objectRotationInput.select();
@@ -52,6 +54,7 @@ function openObjectEditor(object) {
 function closeObjectEditor() {
     objectEditModal.style.display = "none";
     editingObject = null;
+    objectRotationInput.disabled = false;
 }
 
 document.getElementById("cancelObjectEditButton").addEventListener("click", closeObjectEditor);
@@ -63,7 +66,12 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
         objectRotationInput.focus();
         return;
     }
-    editingObject.rotation = ((value % 360) + 360) % 360;
+    const targets = editingObject;
+    const rotation = ((value % 360) + 360) % 360;
+    for (const object of targets) {
+        object.rotation = rotation;
+        if (object.type === "block") object.hideTouchingOutlines = objectHideOutlinesInput.checked;
+    }
     autosaveDraft();
     closeObjectEditor();
     drawEditor();
@@ -96,7 +104,7 @@ function addObjectAt(worldX, worldY) {
     // The bottom two grid rows are reserved for the solid floor.
     if (y < 0 || y >= FLOOR_Y) return;
     objects = objects.filter(object => !(object.x === x && object.y === y));
-    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID });
+    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, ...(selectedTool === "block" ? { hideTouchingOutlines: true } : {}) });
     autosaveDraft();
 }
 
@@ -125,10 +133,22 @@ canvas.addEventListener("pointerup", event => {
         const cellX = Math.floor(point.x / GRID) * GRID;
         const cellY = Math.floor(point.y / GRID) * GRID;
         const existingObject = objects.find(object => object.x === cellX && object.y === cellY);
-        if (existingObject) {
-            openObjectEditor(existingObject);
+
+        if (event.ctrlKey && existingObject && existingObject.type === "block") {
+            if (selectedObjects.has(existingObject)) selectedObjects.delete(existingObject);
+            else selectedObjects.add(existingObject);
+            closeObjectEditor();
+        } else if (!event.ctrlKey && existingObject && selectedObjects.has(existingObject)) {
+            const group = [...selectedObjects].filter(object => objects.includes(object));
+            openObjectEditor(group.length ? group : existingObject);
         } else {
-            addObjectAt(point.x, point.y);
+            selectedObjects.clear();
+            closeObjectEditor();
+            if (existingObject) {
+                openObjectEditor(existingObject);
+            } else {
+                addObjectAt(point.x, point.y);
+            }
         }
     }
     pointerStart = null;
@@ -144,6 +164,7 @@ canvas.addEventListener("contextmenu", event => {
     const y = Math.floor(point.y / GRID) * GRID;
     const before = objects.length;
     objects = objects.filter(object => !(object.x === x && object.y === y));
+    for (const object of [...selectedObjects]) if (!objects.includes(object)) selectedObjects.delete(object);
     if (objects.length !== before) autosaveDraft();
     draw();
 });
@@ -188,7 +209,7 @@ function drawObjects() {
             ctx.fillRect(left, top, object.w, object.h);
             ctx.lineWidth = 1;
             ctx.strokeStyle = "#a84d00";
-            const hasTouchingBlock = (side) => objects.some(other => {
+            const touchingBlock = (side) => objects.find(other => {
                 if (other === object || other.type !== "block") return false;
                 const verticalOverlap = object.y < other.y + other.h && object.y + object.h > other.y;
                 const horizontalOverlap = object.x < other.x + other.w && object.x + object.w > other.x;
@@ -197,21 +218,24 @@ function drawObjects() {
                 if (side === "top") return Math.abs((other.y + other.h) - object.y) < 0.01 && horizontalOverlap;
                 return Math.abs((object.y + object.h) - other.y) < 0.01 && horizontalOverlap;
             });
-            const hide = hideSharedBlockOutlines;
+            const shouldShowEdge = side => {
+                const neighbor = touchingBlock(side);
+                return !(object.hideTouchingOutlines !== false && neighbor && neighbor.hideTouchingOutlines !== false);
+            };
             ctx.beginPath();
-            if (!hide || !hasTouchingBlock("top")) {
+            if (shouldShowEdge("top")) {
                 ctx.moveTo(left + 0.5, top + 0.5);
                 ctx.lineTo(left + object.w - 0.5, top + 0.5);
             }
-            if (!hide || !hasTouchingBlock("right")) {
+            if (shouldShowEdge("right")) {
                 ctx.moveTo(left + object.w - 0.5, top + 0.5);
                 ctx.lineTo(left + object.w - 0.5, top + object.h - 0.5);
             }
-            if (!hide || !hasTouchingBlock("bottom")) {
+            if (shouldShowEdge("bottom")) {
                 ctx.moveTo(left + object.w - 0.5, top + object.h - 0.5);
                 ctx.lineTo(left + 0.5, top + object.h - 0.5);
             }
-            if (!hide || !hasTouchingBlock("left")) {
+            if (shouldShowEdge("left")) {
                 ctx.moveTo(left + 0.5, top + object.h - 0.5);
                 ctx.lineTo(left + 0.5, top + 0.5);
             }
@@ -233,6 +257,16 @@ function drawObjects() {
             ctx.strokeStyle = "#a92323"; ctx.stroke();
         }
         ctx.restore();
+
+        if (selectedObjects.has(object)) {
+            ctx.save();
+            ctx.strokeStyle = "#39a9ff";
+            ctx.lineWidth = 4;
+            ctx.shadowColor = "#168cff";
+            ctx.shadowBlur = 8;
+            ctx.strokeRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+            ctx.restore();
+        }
     }
 }
 
@@ -367,7 +401,7 @@ function getSavedLevels() {
     catch { return []; }
 }
 function autosaveDraft() {
-    const draft = { name: levelName, objects, cameraX, saveId: currentSaveId, hideSharedBlockOutlines, updatedAt: Date.now() };
+    const draft = { name: levelName, objects: objects.map(o => ({ ...o })), cameraX, saveId: currentSaveId, updatedAt: Date.now() };
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
     catch (error) { console.warn("Could not autosave draft", error); }
 }
@@ -395,7 +429,6 @@ function saveLevel(name, silent = false) {
         id: entryIndex >= 0 ? saves[entryIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
         name: levelName,
         objects: objects.map(o => ({ ...o })),
-        hideSharedBlockOutlines,
         updatedAt: Date.now()
     };
     if (entryIndex >= 0) saves[entryIndex] = entry;
@@ -438,7 +471,7 @@ saveNameForm.addEventListener("submit", event => {
 
 document.getElementById("newLevelButton").addEventListener("click", () => {
     if (objects.length && !confirm("Start a new empty level? Your current work is kept in the autosave draft.")) return;
-    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; currentSaveId = null; hideSharedBlockOutlines = true; hideSharedOutlinesInput.checked = true; autosaveDraft(); drawEditor();
+    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; currentSaveId = null; selectedObjects.clear(); autosaveDraft(); drawEditor();
 });
 
 document.getElementById("openSavesButton").addEventListener("click", openSaves);
@@ -457,11 +490,15 @@ function openSaves() {
         loadButton.addEventListener("click", () => {
             if (objects.length && !confirm("Load this save? Your current level is kept in the autosave draft.")) return;
             autosaveDraft();
-            objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y) : [];
+            objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y).map(o => ({
+                ...o,
+                ...(o.type === "block" && o.hideTouchingOutlines === undefined
+                    ? { hideTouchingOutlines: save.hideSharedBlockOutlines !== false }
+                    : {})
+            })) : [];
+            selectedObjects.clear();
             levelName = save.name || "Untitled Level";
             currentSaveId = save.id;
-            hideSharedBlockOutlines = save.hideSharedBlockOutlines !== false;
-            hideSharedOutlinesInput.checked = hideSharedBlockOutlines;
             cameraX = 0;
             saveModal.style.display = "none";
             autosaveDraft();
@@ -513,10 +550,14 @@ function restoreDraft() {
     try {
         const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
         if (draft && Array.isArray(draft.objects)) {
-            objects = draft.objects.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.y < FLOOR_Y);
+            objects = draft.objects.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.y < FLOOR_Y).map(o => ({
+                ...o,
+                ...(o.type === "block" && o.hideTouchingOutlines === undefined
+                    ? { hideTouchingOutlines: draft.hideSharedBlockOutlines !== false }
+                    : {})
+            }));
+            selectedObjects.clear();
             levelName = draft.name || "Untitled Level"; currentSaveId = draft.saveId || null; cameraX = Math.max(0, Number(draft.cameraX) || 0);
-            hideSharedBlockOutlines = draft.hideSharedBlockOutlines !== false;
-            hideSharedOutlinesInput.checked = hideSharedBlockOutlines;
         }
     } catch (error) { console.warn("Could not restore editor draft", error); }
 }
@@ -527,6 +568,7 @@ function togglePlay() {
         autosaveDraft();
         saveLevel(levelName, true); // Update the existing named save, if this level already has one.
         playMode = true;
+        selectedObjects.clear();
         keys = {};
         respawnPlayer();
         playButton.textContent = "■ Back to Editor";
