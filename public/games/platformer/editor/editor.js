@@ -9,6 +9,7 @@ let selectedTool = "block";
 let cameraX = 0;
 let objects = [];
 let levelName = "Untitled Level";
+let currentSaveId = null;
 let pointerStart = null;
 let didDrag = false;
 let dragCameraStart = 0;
@@ -24,6 +25,8 @@ const saveModal = document.getElementById("saveModal");
 const savesList = document.getElementById("savesList");
 const playButton = document.getElementById("playButton");
 const saveButton = document.getElementById("saveButton");
+const saveNameForm = document.getElementById("saveNameForm");
+const saveNameInput = document.getElementById("saveNameInput");
 
 function setTool(tool) {
     selectedTool = tool;
@@ -277,34 +280,67 @@ function getSavedLevels() {
     catch { return []; }
 }
 function autosaveDraft() {
-    const draft = { name: levelName, objects, cameraX, updatedAt: Date.now() };
+    const draft = { name: levelName, objects, cameraX, saveId: currentSaveId, updatedAt: Date.now() };
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
     catch (error) { console.warn("Could not autosave draft", error); }
 }
-function saveLevel(silent = false) {
-    if (!silent) {
-        const proposedName = prompt("Name this level:", levelName);
-        if (proposedName === null) return false;
-        levelName = proposedName.trim() || "Untitled Level";
-    }
+function saveLevel(name, silent = false) {
     const saves = getSavedLevels();
-    const existingIndex = saves.findIndex(save => save.name === levelName);
-    const entry = { id: existingIndex >= 0 ? saves[existingIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`, name: levelName, objects: objects.map(o => ({...o})), updatedAt: Date.now() };
-    if (existingIndex >= 0) saves[existingIndex] = entry; else saves.push(entry);
+    let entryIndex = currentSaveId ? saves.findIndex(save => save.id === currentSaveId) : -1;
+    if (entryIndex < 0 && silent) return false;
+
+    if (typeof name === "string") {
+        const cleanName = name.trim();
+        if (!cleanName) {
+            if (!silent) alert("Please enter a level name.");
+            return false;
+        }
+        levelName = cleanName;
+    }
+
+    const entry = {
+        id: entryIndex >= 0 ? saves[entryIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        name: levelName,
+        objects: objects.map(o => ({ ...o })),
+        updatedAt: Date.now()
+    };
+    if (entryIndex >= 0) saves[entryIndex] = entry;
+    else saves.push(entry);
+
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(saves)); autosaveDraft();
-        if (!silent) alert(`Saved "${levelName}"!`);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saves));
+        currentSaveId = entry.id;
+        autosaveDraft();
+        if (!silent) {
+            saveModal.style.display = "none";
+            drawEditor();
+        }
         return true;
     } catch (error) {
         if (!silent) alert("Could not save this level. Browser storage may be full.");
         return false;
     }
 }
-saveButton.addEventListener("click", () => saveLevel(false));
+
+saveButton.addEventListener("click", () => {
+    if (currentSaveId && getSavedLevels().some(save => save.id === currentSaveId)) {
+        saveLevel(levelName);
+        openSaves();
+        return;
+    }
+    saveNameInput.value = levelName === "Untitled Level" ? "" : levelName;
+    openSaves();
+    saveNameInput.focus();
+});
+
+saveNameForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (saveLevel(saveNameInput.value)) openSaves();
+});
 
 document.getElementById("newLevelButton").addEventListener("click", () => {
     if (objects.length && !confirm("Start a new empty level? Your current work is kept in the autosave draft.")) return;
-    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; drawEditor();
+    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; currentSaveId = null; autosaveDraft(); drawEditor();
 });
 
 document.getElementById("openSavesButton").addEventListener("click", openSaves);
@@ -313,32 +349,72 @@ saveModal.addEventListener("click", event => { if (event.target === saveModal) s
 function openSaves() {
     const saves = getSavedLevels().sort((a, b) => b.updatedAt - a.updatedAt);
     savesList.innerHTML = "";
-    if (!saves.length) savesList.innerHTML = '<p id="emptySaves">No saved levels yet. Use Save Level to save your first one.</p>';
+    if (!saves.length) savesList.innerHTML = '<p id="emptySaves">No saved levels yet. Enter a name above to save your first one.</p>';
     for (const save of saves) {
         const row = document.createElement("div"); row.className = "save-entry";
-        const label = document.createElement("span"); label.textContent = `${save.name} · ${(save.objects || []).length} objects`;
-        const actions = document.createElement("div"); actions.style.display = "flex"; actions.style.gap = "6px";
+        const label = document.createElement("span");
+        label.textContent = `${save.name} · ${(save.objects || []).length} objects`;
+        const actions = document.createElement("div"); actions.style.display = "flex"; actions.style.gap = "6px"; actions.style.flexWrap = "wrap";
         const loadButton = document.createElement("button"); loadButton.textContent = "Load";
         loadButton.addEventListener("click", () => {
             if (objects.length && !confirm("Load this save? Your current level is kept in the autosave draft.")) return;
-            autosaveDraft(); objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y) : []; levelName = save.name || "Untitled Level"; cameraX = 0;
-            saveModal.style.display = "none"; autosaveDraft(); drawEditor();
+            autosaveDraft();
+            objects = Array.isArray(save.objects) ? save.objects.filter(o => Number.isFinite(o.y) && o.y < FLOOR_Y) : [];
+            levelName = save.name || "Untitled Level";
+            currentSaveId = save.id;
+            cameraX = 0;
+            saveModal.style.display = "none";
+            autosaveDraft();
+            drawEditor();
         });
+
+        const renameButton = document.createElement("button"); renameButton.textContent = "Rename"; renameButton.className = "secondary";
+        renameButton.addEventListener("click", () => {
+            const editor = document.createElement("div"); editor.className = "rename-editor";
+            const input = document.createElement("input"); input.className = "rename-input"; input.type = "text"; input.maxLength = 60; input.value = save.name;
+            const confirmButton = document.createElement("button"); confirmButton.textContent = "Save";
+            const cancelButton = document.createElement("button"); cancelButton.textContent = "Cancel"; cancelButton.className = "secondary";
+            confirmButton.addEventListener("click", () => {
+                const newName = input.value.trim();
+                if (!newName) { input.focus(); return; }
+                const latest = getSavedLevels();
+                const index = latest.findIndex(item => item.id === save.id);
+                if (index < 0) return openSaves();
+                latest[index] = { ...latest[index], name: newName, updatedAt: Date.now() };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(latest));
+                if (currentSaveId === save.id) {
+                    levelName = newName;
+                    autosaveDraft();
+                }
+                openSaves();
+                drawEditor();
+            });
+            cancelButton.addEventListener("click", openSaves);
+            editor.append(input, confirmButton, cancelButton);
+            label.replaceWith(editor);
+            input.focus(); input.select();
+        });
+
         const deleteButton = document.createElement("button"); deleteButton.textContent = "Delete"; deleteButton.className = "secondary";
         deleteButton.addEventListener("click", () => {
             if (!confirm(`Delete "${save.name}"?`)) return;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(getSavedLevels().filter(item => item.id !== save.id))); openSaves();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(getSavedLevels().filter(item => item.id !== save.id)));
+            if (currentSaveId === save.id) currentSaveId = null;
+            openSaves();
         });
-        actions.append(loadButton, deleteButton); row.append(label, actions); savesList.appendChild(row);
+        actions.append(loadButton, renameButton, deleteButton);
+        row.append(label, actions);
+        savesList.appendChild(row);
     }
     saveModal.style.display = "flex";
 }
+
 function restoreDraft() {
     try {
         const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
         if (draft && Array.isArray(draft.objects)) {
             objects = draft.objects.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.y < FLOOR_Y);
-            levelName = draft.name || "Untitled Level"; cameraX = Math.max(0, Number(draft.cameraX) || 0);
+            levelName = draft.name || "Untitled Level"; currentSaveId = draft.saveId || null; cameraX = Math.max(0, Number(draft.cameraX) || 0);
         }
     } catch (error) { console.warn("Could not restore editor draft", error); }
 }
@@ -347,7 +423,7 @@ function togglePlay() {
     if (!playMode) {
         // Save to the named saves list and draft before entering playtest.
         autosaveDraft();
-        saveLevel(true); // Attempt a named save; playtest still works if browser storage is unavailable.
+        saveLevel(levelName, true); // Update the existing named save, if this level already has one.
         playMode = true;
         keys = {};
         respawnPlayer();
