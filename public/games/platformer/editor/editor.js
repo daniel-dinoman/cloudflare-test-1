@@ -53,6 +53,9 @@ function openObjectEditor(targetObjects) {
         ? `Edit ${targets.length} Selected Blocks`
         : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : "Green Door"}`;
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
+    const opacityPercent = Math.round((Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1) * 100);
+    objectOpacityInput.value = String(opacityPercent);
+    objectOpacityValue.textContent = `${opacityPercent}%`;
     objectRotationInput.disabled = false;
     objectOutlineToggle.style.display = allBlocks ? "flex" : "none";
     collisionSettings.style.display = allBlocks ? "grid" : "none";
@@ -71,7 +74,15 @@ function closeObjectEditor() {
     objectRotationInput.disabled = false;
 }
 
-document.getElementById("cancelObjectEditButton").addEventListener("click", closeObjectEditor);
+objectOpacityInput.addEventListener("input", () => {
+    const opacity = Number(objectOpacityInput.value) / 100;
+    objectOpacityValue.textContent = `${objectOpacityInput.value}%`;
+    if (editingObject) {
+        editingObject.forEach(object => { object.opacity = opacity; });
+        drawEditor();
+    }
+});
+document.getElementById("cancelObjectEditButton").addEventListener("click", () => closeObjectEditor(true));
 document.getElementById("objectEditForm").addEventListener("submit", event => {
     event.preventDefault();
     if (!editingObject) return closeObjectEditor();
@@ -95,7 +106,7 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
     drawEditor();
 });
 objectEditModal.addEventListener("click", event => {
-    if (event.target === objectEditModal) closeObjectEditor();
+    if (event.target === objectEditModal) closeObjectEditor(true);
 });
 
 function setTool(tool) {
@@ -122,7 +133,7 @@ function addObjectAt(worldX, worldY) {
     // The bottom two grid rows are reserved for the solid floor.
     if (y < 0 || y >= FLOOR_Y) return;
     objects = objects.filter(object => !(object.x === x && object.y === y));
-    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, ...(selectedTool === "block" ? { hideTouchingOutlines: false, collisions: { left: true, right: true, top: true, bottom: true } } : {}) });
+    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, ...(selectedTool === "block" ? { hideTouchingOutlines: false, collisions: { left: true, right: true, top: true, bottom: true } } : {}) });
     autosaveDraft();
 }
 

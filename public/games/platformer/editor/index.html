@@ -37,7 +37,7 @@
     #objectEditForm { display: grid; gap: 12px; }
     #objectEditForm label { color: #fff4df; font-weight: bold; }
     #objectRotationInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
-    .outline-toggle { display: flex; align-items: center; gap: 9px; color: #fff4df; font-size: 14px; font-weight: normal; }
+    .opacity-control { display: grid; gap: 7px; color: #fff4df; font-weight: bold; }\n    #objectOpacityInput { width: 100%; accent-color: #f47c00; }\n    .opacity-value { color: #ffad32; font-weight: normal; }\n    .outline-toggle { display: flex; align-items: center; gap: 9px; color: #fff4df; font-size: 14px; font-weight: normal; }
     .outline-toggle input { width: 18px; height: 18px; accent-color: #f47c00; }
     #collisionSettings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 10px; border: 1px solid #68401e; border-radius: 8px; }
     #collisionSettings .outline-toggle { font-weight: normal; }
@@ -89,7 +89,7 @@
         <form id="objectEditForm">
             <label for="objectRotationInput">Rotation (degrees)</label>
             <input id="objectRotationInput" type="number" min="0" max="359" step="1" value="0" required>
-            <label class="outline-toggle" id="objectOutlineToggle">
+            <label class="opacity-control" for="objectOpacityInput">\n                Transparency <span class="opacity-value" id="objectOpacityValue">100%</span>\n                <input id="objectOpacityInput" type="range" min="0" max="100" step="1" value="100">\n            </label>\n            <label class="outline-toggle" id="objectOutlineToggle">
                 <input id="objectHideOutlinesInput" type="checkbox">
                 Hide outlines where orange blocks touch
             </label>
