@@ -26,6 +26,9 @@ const saveModal = document.getElementById("saveModal");
 const savesList = document.getElementById("savesList");
 const playButton = document.getElementById("playButton");
 const saveButton = document.getElementById("saveButton");
+const exportCurrentButton = document.getElementById("exportCurrentButton");
+const importLevelButton = document.getElementById("importLevelButton");
+const importLevelInput = document.getElementById("importLevelInput");
 const saveNameForm = document.getElementById("saveNameForm");
 const saveNameInput = document.getElementById("saveNameInput");
 const objectEditModal = document.getElementById("objectEditModal");
@@ -420,6 +423,57 @@ function autosaveDraft() {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
     catch (error) { console.warn("Could not autosave draft", error); }
 }
+function makeLevelExport(level) {
+    return {
+        format: "orange-platformer-level",
+        version: 1,
+        name: level.name || "Untitled Level",
+        objects: (Array.isArray(level.objects) ? level.objects : []).map(object => ({ ...object }))
+    };
+}
+
+function exportLevel(level) {
+    const data = JSON.stringify(makeLevelExport(level), null, 2);
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = (level.name || "level").trim().replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "level";
+    link.href = url;
+    link.download = `${safeName}.orangelevel.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function normalizeImportedObjects(rawObjects) {
+    if (!Array.isArray(rawObjects)) throw new Error("The file does not contain a level object list.");
+    return rawObjects.map((object, index) => {
+        if (!object || !["block", "spike", "door"].includes(object.type) ||
+            !Number.isFinite(object.x) || !Number.isFinite(object.y)) {
+            throw new Error(`Object ${index + 1} is invalid.`);
+        }
+        const normalized = {
+            ...object,
+            x: Math.round(object.x / GRID) * GRID,
+            y: Math.round(object.y / GRID) * GRID,
+            w: Number.isFinite(object.w) && object.w > 0 ? object.w : GRID,
+            h: Number.isFinite(object.h) && object.h > 0 ? object.h : GRID,
+            rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0
+        };
+        if (normalized.type === "block") {
+            normalized.collisions = {
+                left: object.collisions?.left !== false,
+                right: object.collisions?.right !== false,
+                top: object.collisions?.top !== false,
+                bottom: object.collisions?.bottom !== false
+            };
+            normalized.hideTouchingOutlines = object.hideTouchingOutlines === true;
+        }
+        return normalized;
+    });
+}
+
 function saveLevel(name, silent = false) {
     const saves = getSavedLevels();
     // Prefer the exact save ID from a loaded level. If the draft lost that ID,
@@ -463,6 +517,49 @@ function saveLevel(name, silent = false) {
         return false;
     }
 }
+
+exportCurrentButton.addEventListener("click", () => {
+    exportLevel({ name: levelName, objects });
+});
+
+importLevelButton.addEventListener("click", () => importLevelInput.click());
+importLevelInput.addEventListener("change", async () => {
+    const file = importLevelInput.files && importLevelInput.files[0];
+    if (!file) return;
+    try {
+        const parsed = JSON.parse(await file.text());
+        const importedObjects = normalizeImportedObjects(parsed.objects);
+        const importedName = typeof parsed.name === "string" && parsed.name.trim()
+            ? parsed.name.trim().slice(0, 60)
+            : file.name.replace(/\.orangelevel\.json$|\.json$/i, "").slice(0, 60) || "Imported Level";
+        const saves = getSavedLevels();
+        const entry = {
+            id: `import-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+            name: importedName,
+            objects: importedObjects,
+            updatedAt: Date.now()
+        };
+        saves.push(entry);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saves));
+        if (objects.length && !confirm(`Import "${importedName}" and load it? Your current level is kept in the autosave draft.`)) {
+            openSaves();
+            return;
+        }
+        autosaveDraft();
+        objects = importedObjects.map(object => ({ ...object }));
+        selectedObjects.clear();
+        levelName = importedName;
+        currentSaveId = entry.id;
+        cameraX = 0;
+        saveModal.style.display = "none";
+        autosaveDraft();
+        drawEditor();
+    } catch (error) {
+        alert(`Could not import this level: ${error.message || "Invalid level file."}`);
+    } finally {
+        importLevelInput.value = "";
+    }
+});
 
 saveButton.addEventListener("click", () => {
     const saves = getSavedLevels();
@@ -523,6 +620,9 @@ function openSaves() {
             drawEditor();
         });
 
+        const exportButton = document.createElement("button"); exportButton.textContent = "Export"; exportButton.className = "secondary";
+        exportButton.addEventListener("click", () => exportLevel(save));
+
         const renameButton = document.createElement("button"); renameButton.textContent = "Rename"; renameButton.className = "secondary";
         renameButton.addEventListener("click", () => {
             const editor = document.createElement("div"); editor.className = "rename-editor";
@@ -557,7 +657,7 @@ function openSaves() {
             if (currentSaveId === save.id) currentSaveId = null;
             openSaves();
         });
-        actions.append(loadButton, renameButton, deleteButton);
+        actions.append(loadButton, exportButton, renameButton, deleteButton);
         row.append(label, actions);
         savesList.appendChild(row);
     }

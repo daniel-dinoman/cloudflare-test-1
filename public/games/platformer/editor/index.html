@@ -53,6 +53,7 @@
         <button id="newLevelButton" class="secondary">＋ New Level</button>
         <button id="playButton">▶ Play</button>
         <button id="saveButton" class="secondary">Save Level</button>
+        <button id="exportCurrentButton" class="secondary">Export Level</button>
         <button id="openSavesButton" class="secondary">My Saves</button>
     </div>
 </header>
@@ -70,6 +71,10 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <h2 id="saveTitle">Saved Levels</h2>
             <button id="closeSavesButton" class="secondary">✕</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <button type="button" id="importLevelButton" class="secondary">Import Level</button>
+            <input type="file" id="importLevelInput" accept=".json,application/json" hidden>
         </div>
         <form id="saveNameForm" class="save-name-form">
             <input id="saveNameInput" type="text" maxlength="60" placeholder="Enter a level name" aria-label="Level name" required>
