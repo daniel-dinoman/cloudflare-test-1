@@ -148,35 +148,53 @@ function addObjectAt(worldX, worldY) {
     autosaveDraft();
 }
 
+let ctrlKeyDown = false;
+window.addEventListener("keydown", event => {
+    if (event.key === "Control") ctrlKeyDown = true;
+});
+window.addEventListener("keyup", event => {
+    if (event.key === "Control") ctrlKeyDown = false;
+});
+window.addEventListener("blur", () => { ctrlKeyDown = false; });
+
+function canvasPointFromEvent(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+        x: (event.clientX - bounds.left) * canvas.width / bounds.width,
+        y: (event.clientY - bounds.top) * canvas.height / bounds.height
+    };
+}
+
+canvas.addEventListener("dragstart", event => event.preventDefault());
 canvas.addEventListener("pointerdown", event => {
     if (playMode || event.button !== 0) return;
+    event.preventDefault();
+    canvas.focus();
     canvas.setPointerCapture(event.pointerId);
-    pointerStart = { x: event.clientX, y: event.clientY };
+    const point = canvasPointFromEvent(event);
+    pointerStart = { x: point.x, y: point.y, clientX: event.clientX, clientY: event.clientY };
     dragCameraStart = cameraX;
-    isCtrlSelecting = event.ctrlKey;
+    isCtrlSelecting = event.ctrlKey || ctrlKeyDown;
     selectionRect = null;
     didDrag = false;
 });
 canvas.addEventListener("pointermove", event => {
     if (!pointerStart || playMode) return;
-    const dx = event.clientX - pointerStart.x;
-    const dy = event.clientY - pointerStart.y;
-    if (!didDrag && Math.hypot(dx, dy) > 6) didDrag = true;
+    const point = canvasPointFromEvent(event);
+    const dx = event.clientX - pointerStart.clientX;
+    const dy = event.clientY - pointerStart.clientY;
+
+    // Ctrl may be pressed either just before or during the drag.
+    if (event.ctrlKey || ctrlKeyDown) isCtrlSelecting = true;
+    if (!didDrag && Math.hypot(dx, dy) > 4) didDrag = true;
     if (!didDrag) return;
 
     if (isCtrlSelecting) {
-        const bounds = canvas.getBoundingClientRect();
-        const scaleX = canvas.width / bounds.width;
-        const scaleY = canvas.height / bounds.height;
-        const startX = (pointerStart.x - bounds.left) * scaleX;
-        const startY = (pointerStart.y - bounds.top) * scaleY;
-        const endX = (event.clientX - bounds.left) * scaleX;
-        const endY = (event.clientY - bounds.top) * scaleY;
         selectionRect = {
-            x: Math.min(startX, endX),
-            y: Math.min(startY, endY),
-            w: Math.abs(endX - startX),
-            h: Math.abs(endY - startY)
+            x: Math.min(pointerStart.x, point.x),
+            y: Math.min(pointerStart.y, point.y),
+            w: Math.abs(point.x - pointerStart.x),
+            h: Math.abs(point.y - pointerStart.y)
         };
     } else {
         const scale = canvas.width / canvas.getBoundingClientRect().width;
@@ -218,11 +236,8 @@ canvas.addEventListener("pointerup", event => {
         } else {
             selectedObjects.clear();
             closeObjectEditor();
-            if (existingObject) {
-                openObjectEditor(existingObject);
-            } else {
-                addObjectAt(point.x, point.y);
-            }
+            if (existingObject) openObjectEditor(existingObject);
+            else addObjectAt(point.x, point.y);
         }
     }
 
