@@ -56,6 +56,13 @@ const collisionInputs = {
     bottom: document.getElementById("collisionBottomInput")
 };
 
+const objectRotationLabel = document.getElementById("objectRotationLabel");
+const objectOpacityControl = document.getElementById("objectOpacityControl");
+const objectEnabledToggle = document.getElementById("objectEnabledToggle");
+const objectEnabledInput = document.getElementById("objectEnabledInput");
+// Objects that do something when touched (or, for the start, when playing) can be switched off.
+const hasFunction = object => object.type === "spike" || object.type === "door" || object.type === "start";
+
 function openObjectEditor(targetObjects) {
     const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
     editingObject = targets;
@@ -64,14 +71,22 @@ function openObjectEditor(targetObjects) {
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
         ? `Edit ${targets.length} Selected ${allBlocks ? "Blocks" : "Objects"}`
-        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : "Green Door"}`;
+        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : targets[0].type === "start" ? "Starting Position" : "Green Door"}`;
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
     const opacityPercent = Math.round((1 - (Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1)) * 100);
     objectOpacityInput.value = String(opacityPercent);
     objectOpacityValue.textContent = `${opacityPercent}%`;
     objectRotationInput.disabled = false;
+    // The starting position only has the Enabled property; everything else is hidden for it.
+    const onlyStart = targets.every(object => object.type === "start");
+    objectRotationLabel.style.display = onlyStart ? "none" : "";
+    objectRotationInput.style.display = onlyStart ? "none" : "";
+    objectOpacityControl.style.display = onlyStart ? "none" : "";
+    const functional = targets.filter(hasFunction);
+    objectEnabledToggle.style.display = functional.length ? "flex" : "none";
+    objectEnabledInput.checked = functional.every(object => object.enabled !== false);
     objectOutlineToggle.style.display = allBlocks ? "flex" : "none";
-    collisionSettings.style.display = "grid";
+    collisionSettings.style.display = onlyStart ? "none" : "grid";
     const kind = targets.every(object => object.type === targets[0].type) ? targets[0].type : "mixed";
     collisionCaption.textContent = kind === "mixed"
         ? "Sides: blocks are solid, spikes are deadly, and doors work only from checked sides. Uncheck a side to turn that off."
@@ -85,8 +100,8 @@ function openObjectEditor(targetObjects) {
         collisionInputs[side].checked = targets.every(object => !object.collisions || object.collisions[side] !== false);
     }
     objectEditModal.style.display = "flex";
-    objectRotationInput.focus();
-    objectRotationInput.select();
+    if (onlyStart) objectEnabledInput.focus();
+    else { objectRotationInput.focus(); objectRotationInput.select(); }
 }
 
 function closeObjectEditor(restoreChanges = false) {
@@ -112,6 +127,7 @@ objectOpacityInput.addEventListener("input", () => {
 });
 objectRotationInput.addEventListener("input", () => dirtyFields.add("rotation"));
 objectHideOutlinesInput.addEventListener("change", () => dirtyFields.add("outlines"));
+objectEnabledInput.addEventListener("change", () => dirtyFields.add("enabled"));
 for (const side of Object.keys(collisionInputs)) {
     collisionInputs[side].addEventListener("change", () => dirtyFields.add("collision-" + side));
 }
@@ -127,6 +143,8 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
     const targets = editingObject;
     const rotation = ((value % 360) + 360) % 360;
     for (const object of targets) {
+        if (dirtyFields.has("enabled") && hasFunction(object)) object.enabled = objectEnabledInput.checked;
+        if (object.type === "start") continue; // Nothing else to apply to the starting position.
         if (dirtyFields.has("rotation")) object.rotation = rotation;
         if (object.type === "block" && dirtyFields.has("outlines")) object.hideTouchingOutlines = objectHideOutlinesInput.checked;
         object.collisions = { left: true, right: true, top: true, bottom: true, ...(object.collisions || {}) };
@@ -278,8 +296,7 @@ canvas.addEventListener("pointerup", event => {
             const hadSelection = selectedObjects.size > 0;
             selectedObjects.clear();
             closeObjectEditor();
-            // The starting position has no settings to edit; right-click removes it.
-            if (existingObject) { if (existingObject.type !== "start") openObjectEditor(existingObject); }
+            if (existingObject) openObjectEditor(existingObject);
             else if (!hadSelection) addObjectAt(point.x, point.y);
         }
     }
@@ -560,7 +577,7 @@ function respawnPlayer() {
     triggerEntrySides.clear();
     levelWon = false;
     // Spawn on the starting position if the level has one, otherwise at the default spot.
-    const start = objects.find(object => object.type === "start");
+    const start = objects.find(object => object.type === "start" && object.enabled !== false);
     player = start
         ? { x: start.x + (start.w - 32) / 2, y: start.y + start.h - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 }
         : { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
@@ -614,6 +631,7 @@ function updatePlay(dt) {
     const prevRect = { x: oldX, y: oldY, w: player.w, h: player.h };
     for (const object of objects) {
         if (object.type !== "spike" && object.type !== "door") continue;
+        if (object.enabled === false) continue; // Disabled objects do nothing.
         const hitbox = object.type === "spike"
             ? { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 }
             : object;

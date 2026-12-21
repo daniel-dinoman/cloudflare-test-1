@@ -92,11 +92,15 @@
     <div id="objectEditPanel">
         <h2 id="objectEditTitle">Edit Block</h2>
         <form id="objectEditForm">
-            <label for="objectRotationInput">Rotation (degrees)</label>
+            <label id="objectRotationLabel" for="objectRotationInput">Rotation (degrees)</label>
             <input id="objectRotationInput" type="number" min="0" max="359" step="1" value="0" required>
-            <label class="opacity-control" for="objectOpacityInput">
+            <label class="opacity-control" id="objectOpacityControl" for="objectOpacityInput">
                 Transparency <span class="opacity-value" id="objectOpacityValue">0%</span>
                 <input id="objectOpacityInput" type="range" min="0" max="100" step="1" value="0">
+            </label>
+            <label class="outline-toggle" id="objectEnabledToggle" style="display:none;">
+                <input id="objectEnabledInput" type="checkbox" checked>
+                Enabled
             </label>
             <label class="outline-toggle" id="objectOutlineToggle">
                 <input id="objectHideOutlinesInput" type="checkbox">
