@@ -53,7 +53,7 @@ function openObjectEditor(targetObjects) {
         ? `Edit ${targets.length} Selected Blocks`
         : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : "Green Door"}`;
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
-    const opacityPercent = Math.round((Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1) * 100);
+    const opacityPercent = Math.round((1 - (Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1)) * 100);
     objectOpacityInput.value = String(opacityPercent);
     objectOpacityValue.textContent = `${opacityPercent}%`;
     objectRotationInput.disabled = false;
@@ -75,7 +75,7 @@ function closeObjectEditor() {
 }
 
 objectOpacityInput.addEventListener("input", () => {
-    const opacity = Number(objectOpacityInput.value) / 100;
+    const opacity = 1 - Number(objectOpacityInput.value) / 100;
     objectOpacityValue.textContent = `${objectOpacityInput.value}%`;
     if (editingObject) {
         editingObject.forEach(object => { object.opacity = opacity; });
@@ -227,6 +227,7 @@ function drawObjects() {
 
         // Rotation is stored on each object, so it is preserved by saves and drafts.
         ctx.save();
+        ctx.globalAlpha = Number.isFinite(object.opacity) ? Math.max(0, Math.min(1, object.opacity)) : 1;
         ctx.translate(sx + object.w / 2, object.y + object.h / 2);
         ctx.rotate(((Number(object.rotation) || 0) * Math.PI) / 180);
         const left = -object.w / 2;
