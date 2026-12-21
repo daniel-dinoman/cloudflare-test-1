@@ -46,6 +46,10 @@
     .outline-toggle input { width: 18px; height: 18px; accent-color: #f47c00; }
     #collisionSettings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 10px; border: 1px solid #68401e; border-radius: 8px; }
     #collisionSettings .outline-toggle { font-weight: normal; }
+    .color-row { display: flex; align-items: center; gap: 10px; }
+    .color-row label { flex: 1; }
+    #objectColorInput { width: 56px; height: 36px; padding: 2px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; cursor: pointer; }
+    .color-row button { padding: 8px 10px; }
     .edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
     @media (max-width: 600px) { header { justify-content: center; } #bottomBar { gap: 6px; } .tool { min-width: 100px; padding: 9px; } }
 </style>
@@ -100,6 +104,11 @@
                 Transparency <span class="opacity-value" id="objectOpacityValue">0%</span>
                 <input id="objectOpacityInput" type="range" min="0" max="100" step="1" value="0">
             </label>
+            <div class="color-row" id="objectColorRow">
+                <label for="objectColorInput">Color</label>
+                <input id="objectColorInput" type="color" value="#f47c00">
+                <button type="button" id="objectColorResetButton" class="secondary" title="Back to the base color">Reset</button>
+            </div>
             <label class="outline-toggle" id="objectEnabledToggle" style="display:none;">
                 <input id="objectEnabledInput" type="checkbox" checked>
                 Enabled

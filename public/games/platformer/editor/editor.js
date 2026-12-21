@@ -59,6 +59,24 @@ const collisionInputs = {
     bottom: document.getElementById("collisionBottomInput")
 };
 
+// Each object type has a base color; an object only stores `color` when it was changed.
+const DEFAULT_COLORS = { block: "#f47c00", spike: "#ff4545", door: "#55dd55", start: "#f47c00", saw: "#c9ced6" };
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+function objectColor(object) {
+    return HEX_COLOR.test(object.color || "") ? object.color.toLowerCase() : DEFAULT_COLORS[object.type];
+}
+function darken(hex, factor) {
+    const channel = i => Math.round(parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) * factor).toString(16).padStart(2, "0");
+    return `#${channel(0)}${channel(1)}${channel(2)}`;
+}
+// Shaded accents keep their original look for the default color and are derived from the custom color otherwise.
+function accentColor(object, original, factor) {
+    const color = objectColor(object);
+    return color === DEFAULT_COLORS[object.type] ? original : darken(color, factor);
+}
+const objectColorInput = document.getElementById("objectColorInput");
+let editingOriginalColors = null;
+
 const objectRotationLabel = document.getElementById("objectRotationLabel");
 const objectOpacityControl = document.getElementById("objectOpacityControl");
 const objectEnabledToggle = document.getElementById("objectEnabledToggle");
@@ -71,6 +89,8 @@ function openObjectEditor(targetObjects) {
     editingObject = targets;
     dirtyFields.clear();
     editingOriginalOpacity = new Map(targets.map(object => [object, Number.isFinite(object.opacity) ? object.opacity : 1]));
+    editingOriginalColors = new Map(targets.map(object => [object, object.color]));
+    objectColorInput.value = objectColor(targets[0]);
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
         ? `Edit ${targets.length} Selected ${allBlocks ? "Blocks" : "Objects"}`
@@ -111,12 +131,15 @@ function closeObjectEditor(restoreChanges = false) {
     if (restoreChanges && editingObject && editingOriginalOpacity) {
         for (const object of editingObject) {
             object.opacity = editingOriginalOpacity.get(object) ?? 1;
+            const originalColor = editingOriginalColors?.get(object);
+            if (originalColor === undefined) delete object.color; else object.color = originalColor;
         }
         drawEditor();
     }
     objectEditModal.style.display = "none";
     editingObject = null;
     editingOriginalOpacity = null;
+    editingOriginalColors = null;
     objectRotationInput.disabled = false;
 }
 
@@ -131,6 +154,18 @@ objectOpacityInput.addEventListener("input", () => {
 objectRotationInput.addEventListener("input", () => dirtyFields.add("rotation"));
 objectHideOutlinesInput.addEventListener("change", () => dirtyFields.add("outlines"));
 objectEnabledInput.addEventListener("change", () => dirtyFields.add("enabled"));
+// The color previews live on every selected object; Cancel puts the old colors back.
+objectColorInput.addEventListener("input", () => {
+    if (!editingObject) return;
+    editingObject.forEach(object => { object.color = objectColorInput.value; });
+    drawEditor();
+});
+document.getElementById("objectColorResetButton").addEventListener("click", () => {
+    if (!editingObject) return;
+    editingObject.forEach(object => { delete object.color; });
+    objectColorInput.value = objectColor(editingObject[0]);
+    drawEditor();
+});
 for (const side of Object.keys(collisionInputs)) {
     collisionInputs[side].addEventListener("change", () => dirtyFields.add("collision-" + side));
 }
@@ -146,6 +181,8 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
     const targets = editingObject;
     const rotation = ((value % 360) + 360) % 360;
     for (const object of targets) {
+        // A color matching the base color is stored as "no custom color".
+        if (object.color !== undefined && objectColor(object) === DEFAULT_COLORS[object.type]) delete object.color;
         if (dirtyFields.has("enabled") && hasFunction(object)) object.enabled = objectEnabledInput.checked;
         if (object.type === "start") continue; // Nothing else to apply to the starting position.
         if (dirtyFields.has("rotation")) object.rotation = rotation;
@@ -412,10 +449,10 @@ function drawObjects() {
 
         if (object.type === "block") {
             // Fill the entire tile so neighboring blocks meet with no gaps.
-            ctx.fillStyle = "#f47c00";
+            ctx.fillStyle = objectColor(object);
             ctx.fillRect(left, top, object.w, object.h);
             ctx.lineWidth = 1;
-            ctx.strokeStyle = "#a84d00";
+            ctx.strokeStyle = accentColor(object, "#a84d00", 0.68);
             const touchingBlock = (side) => objects.find(other => {
                 if (other === object || other.type !== "block") return false;
                 const verticalOverlap = object.y < other.y + other.h && object.y + object.h > other.y;
@@ -448,18 +485,18 @@ function drawObjects() {
             }
             ctx.stroke();
         } else if (object.type === "door") {
-            ctx.fillStyle = "#238b3b";
+            ctx.fillStyle = accentColor(object, "#238b3b", 0.64);
             ctx.fillRect(left + 5, top + 2, object.w - 10, object.h - 2);
-            ctx.fillStyle = "#55dd55";
+            ctx.fillStyle = objectColor(object);
             ctx.fillRect(left + 8, top + 5, object.w - 16, object.h - 8);
-            ctx.fillStyle = "#174d25";
+            ctx.fillStyle = accentColor(object, "#174d25", 0.34);
             ctx.beginPath(); ctx.arc(object.w / 2 - 13, 0, 2, 0, Math.PI * 2); ctx.fill();
         } else if (object.type === "start") {
             // Editor-only marker: it disappears while playtesting.
             if (!playMode) {
-                ctx.fillStyle = "#f47c00";
+                ctx.fillStyle = objectColor(object);
                 ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
-                ctx.lineWidth = 2; ctx.strokeStyle = "#a84d00"; ctx.stroke();
+                ctx.lineWidth = 2; ctx.strokeStyle = accentColor(object, "#a84d00", 0.68); ctx.stroke();
                 ctx.fillStyle = "#fff4df";
                 ctx.font = "bold 9px Arial";
                 ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
@@ -476,8 +513,8 @@ function drawObjects() {
                 ctx.lineTo(Math.cos(a + step * 0.85) * inner, Math.sin(a + step * 0.85) * inner);
             }
             ctx.closePath();
-            ctx.fillStyle = "#c9ced6"; ctx.fill();
-            ctx.lineWidth = 2; ctx.strokeStyle = "#6b7078"; ctx.stroke();
+            ctx.fillStyle = objectColor(object); ctx.fill();
+            ctx.lineWidth = 2; ctx.strokeStyle = accentColor(object, "#6b7078", 0.5); ctx.stroke();
             ctx.beginPath(); ctx.arc(0, 0, inner - 5, 0, Math.PI * 2);
             ctx.lineWidth = 3; ctx.strokeStyle = "#ff4545"; ctx.stroke();
             ctx.fillStyle = "#6b7078";
@@ -485,13 +522,13 @@ function drawObjects() {
             ctx.fillStyle = "#24150d";
             ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
         } else if (object.type === "spike") {
-            ctx.fillStyle = "#ff4545";
+            ctx.fillStyle = objectColor(object);
             ctx.beginPath();
             ctx.moveTo(left + 3, top + object.h - 3);
             ctx.lineTo(0, top + 3);
             ctx.lineTo(left + object.w - 3, top + object.h - 3);
             ctx.closePath(); ctx.fill();
-            ctx.strokeStyle = "#a92323"; ctx.stroke();
+            ctx.strokeStyle = accentColor(object, "#a92323", 0.66); ctx.stroke();
         }
 
         // Fully transparent objects remain identifiable in the editor with a crossed-eye marker.
@@ -764,6 +801,7 @@ function normalizeImportedObjects(rawObjects) {
             h: Number.isFinite(object.h) && object.h > 0 ? object.h : (object.type === "saw" ? SAW_SIZE : GRID),
             rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0
         };
+        if (!HEX_COLOR.test(object.color || "")) delete normalized.color;
         if (normalized.type !== "start") {
             normalized.collisions = {
                 left: object.collisions?.left !== false,
