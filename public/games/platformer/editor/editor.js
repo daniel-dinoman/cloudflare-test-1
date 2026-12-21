@@ -214,8 +214,9 @@ canvas.addEventListener("pointerup", event => {
         for (const object of objects) {
             const objectRight = object.x + object.w;
             const objectBottom = object.y + object.h;
-            if (object.x >= left && object.y >= top &&
-                objectRight <= right && objectBottom <= bottom) {
+            // Select objects whenever their bounds touch or overlap the drag box.
+            if (object.x <= right && objectRight >= left &&
+                object.y <= bottom && objectBottom >= top) {
                 selectedObjects.add(object);
             }
         }
