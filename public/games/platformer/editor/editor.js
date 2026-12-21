@@ -14,6 +14,8 @@ let pointerStart = null;
 let selectedObjects = new Set();
 let didDrag = false;
 let dragCameraStart = 0;
+let isCtrlSelecting = false;
+let selectionRect = null;
 let playMode = false;
 let keys = {};
 let lastFrame = 0;
@@ -151,6 +153,8 @@ canvas.addEventListener("pointerdown", event => {
     canvas.setPointerCapture(event.pointerId);
     pointerStart = { x: event.clientX, y: event.clientY };
     dragCameraStart = cameraX;
+    isCtrlSelecting = event.ctrlKey;
+    selectionRect = null;
     didDrag = false;
 });
 canvas.addEventListener("pointermove", event => {
@@ -158,15 +162,47 @@ canvas.addEventListener("pointermove", event => {
     const dx = event.clientX - pointerStart.x;
     const dy = event.clientY - pointerStart.y;
     if (!didDrag && Math.hypot(dx, dy) > 6) didDrag = true;
-    if (didDrag) {
+    if (!didDrag) return;
+
+    if (isCtrlSelecting) {
+        const bounds = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / bounds.width;
+        const scaleY = canvas.height / bounds.height;
+        const startX = (pointerStart.x - bounds.left) * scaleX;
+        const startY = (pointerStart.y - bounds.top) * scaleY;
+        const endX = (event.clientX - bounds.left) * scaleX;
+        const endY = (event.clientY - bounds.top) * scaleY;
+        selectionRect = {
+            x: Math.min(startX, endX),
+            y: Math.min(startY, endY),
+            w: Math.abs(endX - startX),
+            h: Math.abs(endY - startY)
+        };
+    } else {
         const scale = canvas.width / canvas.getBoundingClientRect().width;
         cameraX = Math.max(0, Math.round((dragCameraStart - dx * scale) / GRID) * GRID);
-        draw();
     }
+    draw();
 });
 canvas.addEventListener("pointerup", event => {
     if (!pointerStart || playMode) return;
-    if (!didDrag) {
+
+    if (didDrag && isCtrlSelecting && selectionRect) {
+        const left = selectionRect.x + cameraX;
+        const top = selectionRect.y;
+        const right = left + selectionRect.w;
+        const bottom = top + selectionRect.h;
+        selectedObjects.clear();
+        for (const object of objects) {
+            const objectRight = object.x + object.w;
+            const objectBottom = object.y + object.h;
+            if (object.x >= left && object.y >= top &&
+                objectRight <= right && objectBottom <= bottom) {
+                selectedObjects.add(object);
+            }
+        }
+        closeObjectEditor();
+    } else if (!didDrag) {
         const point = screenToWorld(event);
         const cellX = Math.floor(point.x / GRID) * GRID;
         const cellY = Math.floor(point.y / GRID) * GRID;
@@ -189,11 +225,20 @@ canvas.addEventListener("pointerup", event => {
             }
         }
     }
+
     pointerStart = null;
     didDrag = false;
+    isCtrlSelecting = false;
+    selectionRect = null;
     draw();
 });
-canvas.addEventListener("pointercancel", () => { pointerStart = null; didDrag = false; });
+canvas.addEventListener("pointercancel", () => {
+    pointerStart = null;
+    didDrag = false;
+    isCtrlSelecting = false;
+    selectionRect = null;
+    draw();
+});
 canvas.addEventListener("contextmenu", event => {
     event.preventDefault();
     if (playMode) return;
@@ -351,6 +396,17 @@ function drawEditor() {
     ctx.restore();
     drawObjects();
     drawFloor();
+
+    if (selectionRect) {
+        ctx.save();
+        ctx.fillStyle = "rgba(57, 169, 255, 0.18)";
+        ctx.strokeStyle = "#39a9ff";
+        ctx.lineWidth = 2;
+        ctx.fillRect(selectionRect.x, selectionRect.y, selectionRect.w, selectionRect.h);
+        ctx.strokeRect(selectionRect.x, selectionRect.y, selectionRect.w, selectionRect.h);
+        ctx.restore();
+    }
+
     ctx.fillStyle = "#fff4df";
     ctx.font = "13px Arial";
     ctx.fillText(`EDITING  |  Camera: ${cameraX}px  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
