@@ -58,7 +58,7 @@ function openObjectEditor(targetObjects) {
     editingOriginalOpacity = new Map(targets.map(object => [object, Number.isFinite(object.opacity) ? object.opacity : 1]));
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
-        ? `Edit ${targets.length} Selected Blocks`
+        ? `Edit ${targets.length} Selected ${allBlocks ? "Blocks" : "Objects"}`
         : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : "Green Door"}`;
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
     const opacityPercent = Math.round((1 - (Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1)) * 100);
@@ -67,8 +67,10 @@ function openObjectEditor(targetObjects) {
     objectRotationInput.disabled = false;
     objectOutlineToggle.style.display = allBlocks ? "flex" : "none";
     collisionSettings.style.display = "grid";
-    const kind = targets.every(object => object.type === targets[0].type) ? targets[0].type : "block";
-    collisionCaption.textContent = kind === "spike"
+    const kind = targets.every(object => object.type === targets[0].type) ? targets[0].type : "mixed";
+    collisionCaption.textContent = kind === "mixed"
+        ? "Sides: blocks are solid, spikes are deadly, and doors work only from checked sides. Uncheck a side to turn that off."
+        : kind === "spike"
         ? "Deadly from these sides. Uncheck a side and walking into the spike from there is harmless."
         : kind === "door"
             ? "Works from these sides. Uncheck a side and walking into the door from there does nothing."
@@ -242,7 +244,7 @@ canvas.addEventListener("pointerup", event => {
         const cellY = Math.floor(point.y / GRID) * GRID;
         const existingObject = objects.find(object => object.x === cellX && object.y === cellY);
 
-        if (event.ctrlKey && existingObject && existingObject.type === "block") {
+        if (event.ctrlKey && existingObject) {
             if (selectedObjects.has(existingObject)) selectedObjects.delete(existingObject);
             else selectedObjects.add(existingObject);
             closeObjectEditor();
