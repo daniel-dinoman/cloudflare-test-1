@@ -28,6 +28,7 @@ let player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: fal
 const blockTool = document.getElementById("blockTool");
 const spikeTool = document.getElementById("spikeTool");
 const doorTool = document.getElementById("doorTool");
+const startTool = document.getElementById("startTool");
 const saveModal = document.getElementById("saveModal");
 const savesList = document.getElementById("savesList");
 const playButton = document.getElementById("playButton");
@@ -146,10 +147,12 @@ function setTool(tool) {
     blockTool.classList.toggle("selected", tool === "block");
     spikeTool.classList.toggle("selected", tool === "spike");
     doorTool.classList.toggle("selected", tool === "door");
+    startTool.classList.toggle("selected", tool === "start");
 }
 blockTool.addEventListener("click", () => setTool("block"));
 spikeTool.addEventListener("click", () => setTool("spike"));
 doorTool.addEventListener("click", () => setTool("door"));
+startTool.addEventListener("click", () => setTool("start"));
 
 // Highest the camera may scroll: at least MAX_HEIGHT, or higher if the level already reaches above that.
 function minCameraY() {
@@ -172,8 +175,13 @@ function addObjectAt(worldX, worldY) {
     const y = Math.floor(worldY / GRID) * GRID;
     // The bottom two grid rows are reserved for the solid floor.
     if (y < -MAX_HEIGHT || y >= FLOOR_Y) return;
-    objects = objects.filter(object => !(object.x === x && object.y === y));
-    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
+    // A level has exactly one starting position, so placing a new one removes any other.
+    objects = objects.filter(object => !(object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
+    if (selectedTool === "start") {
+        objects.push({ type: "start", x, y, w: GRID, h: GRID, opacity: 1 });
+    } else {
+        objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
+    }
     autosaveDraft();
 }
 
@@ -247,7 +255,7 @@ canvas.addEventListener("pointerup", event => {
             const objectRight = object.x + object.w;
             const objectBottom = object.y + object.h;
             // Select objects whenever their bounds touch or overlap the drag box.
-            if (object.x <= right && objectRight >= left &&
+            if (object.type !== "start" && object.x <= right && objectRight >= left &&
                 object.y <= bottom && objectBottom >= top) {
                 selectedObjects.add(object);
             }
@@ -259,7 +267,7 @@ canvas.addEventListener("pointerup", event => {
         const cellY = Math.floor(point.y / GRID) * GRID;
         const existingObject = objects.find(object => object.x === cellX && object.y === cellY);
 
-        if (event.ctrlKey && existingObject) {
+        if (event.ctrlKey && existingObject && existingObject.type !== "start") {
             if (selectedObjects.has(existingObject)) selectedObjects.delete(existingObject);
             else selectedObjects.add(existingObject);
             closeObjectEditor();
@@ -270,7 +278,8 @@ canvas.addEventListener("pointerup", event => {
             const hadSelection = selectedObjects.size > 0;
             selectedObjects.clear();
             closeObjectEditor();
-            if (existingObject) openObjectEditor(existingObject);
+            // The starting position has no settings to edit; right-click removes it.
+            if (existingObject) { if (existingObject.type !== "start") openObjectEditor(existingObject); }
             else if (!hadSelection) addObjectAt(point.x, point.y);
         }
     }
@@ -406,6 +415,17 @@ function drawObjects() {
             ctx.fillRect(left + 8, top + 5, object.w - 16, object.h - 8);
             ctx.fillStyle = "#174d25";
             ctx.beginPath(); ctx.arc(object.w / 2 - 13, 0, 2, 0, Math.PI * 2); ctx.fill();
+        } else if (object.type === "start") {
+            // Editor-only marker: it disappears while playtesting.
+            if (!playMode) {
+                ctx.fillStyle = "#f47c00";
+                ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+                ctx.lineWidth = 2; ctx.strokeStyle = "#a84d00"; ctx.stroke();
+                ctx.fillStyle = "#fff4df";
+                ctx.font = "bold 9px Arial";
+                ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+                ctx.fillText("START", 0, top + 9);
+            }
         } else if (object.type === "spike") {
             ctx.fillStyle = "#ff4545";
             ctx.beginPath();
@@ -539,9 +559,13 @@ function findEntrySide(prev, now, box) {
 function respawnPlayer() {
     triggerEntrySides.clear();
     levelWon = false;
-    player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
-    cameraX = 0;
-    cameraY = 0;
+    // Spawn on the starting position if the level has one, otherwise at the default spot.
+    const start = objects.find(object => object.type === "start");
+    player = start
+        ? { x: start.x + (start.w - 32) / 2, y: start.y + start.h - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 }
+        : { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
+    cameraX = Math.max(0, player.x - canvas.width * 0.62);
+    cameraY = clampCameraY(player.y - canvas.height * 0.6);
 }
 function updatePlay(dt) {
     if (levelWon) return;
@@ -654,8 +678,8 @@ function exportLevel(level) {
 
 function normalizeImportedObjects(rawObjects) {
     if (!Array.isArray(rawObjects)) throw new Error("The file does not contain a level object list.");
-    return rawObjects.map((object, index) => {
-        if (!object || !["block", "spike", "door"].includes(object.type) ||
+    const normalizedList = rawObjects.map((object, index) => {
+        if (!object || !["block", "spike", "door", "start"].includes(object.type) ||
             !Number.isFinite(object.x) || !Number.isFinite(object.y)) {
             throw new Error(`Object ${index + 1} is invalid.`);
         }
@@ -667,15 +691,20 @@ function normalizeImportedObjects(rawObjects) {
             h: Number.isFinite(object.h) && object.h > 0 ? object.h : GRID,
             rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0
         };
-        normalized.collisions = {
-            left: object.collisions?.left !== false,
-            right: object.collisions?.right !== false,
-            top: object.collisions?.top !== false,
-            bottom: object.collisions?.bottom !== false
-        };
+        if (normalized.type !== "start") {
+            normalized.collisions = {
+                left: object.collisions?.left !== false,
+                right: object.collisions?.right !== false,
+                top: object.collisions?.top !== false,
+                bottom: object.collisions?.bottom !== false
+            };
+        }
         if (normalized.type === "block") normalized.hideTouchingOutlines = object.hideTouchingOutlines === true;
         return normalized;
     });
+    // Only one starting position is allowed; keep the last one in the file.
+    const lastStart = normalizedList.map(object => object.type).lastIndexOf("start");
+    return normalizedList.filter((object, index) => object.type !== "start" || index === lastStart);
 }
 
 function saveLevel(name, silent = false) {
@@ -811,7 +840,7 @@ function openSaves() {
                 ...(o.type === "block" && o.hideTouchingOutlines === undefined
                     ? { hideTouchingOutlines: save.hideSharedBlockOutlines === true }
                     : {}),
-                ...(!o.collisions
+                ...(o.type !== "start" && !o.collisions
                     ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             })) : [];
@@ -877,7 +906,7 @@ function restoreDraft() {
                 ...(o.type === "block" && o.hideTouchingOutlines === undefined
                     ? { hideTouchingOutlines: draft.hideSharedBlockOutlines === true }
                     : {}),
-                ...(!o.collisions
+                ...(o.type !== "start" && !o.collisions
                     ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             }));
@@ -897,14 +926,14 @@ function togglePlay() {
         keys = {};
         respawnPlayer();
         playButton.textContent = "■ Back to Editor";
-        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true;
+        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true; startTool.disabled = true;
         saveButton.disabled = true;
         drawPlay();
     } else {
         playMode = false;
         keys = {};
         playButton.textContent = "▶ Play";
-        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false;
+        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false; startTool.disabled = false;
         saveButton.disabled = false;
         drawEditor();
     }
