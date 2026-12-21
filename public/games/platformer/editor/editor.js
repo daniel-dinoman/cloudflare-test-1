@@ -29,6 +29,9 @@ const blockTool = document.getElementById("blockTool");
 const spikeTool = document.getElementById("spikeTool");
 const doorTool = document.getElementById("doorTool");
 const startTool = document.getElementById("startTool");
+const sawTool = document.getElementById("sawTool");
+let sawSpin = 0; // current blade angle, advanced every animation frame
+const SAW_SIZE = GRID * 2; // a saw covers 2x2 tiles
 const saveModal = document.getElementById("saveModal");
 const savesList = document.getElementById("savesList");
 const playButton = document.getElementById("playButton");
@@ -61,7 +64,7 @@ const objectOpacityControl = document.getElementById("objectOpacityControl");
 const objectEnabledToggle = document.getElementById("objectEnabledToggle");
 const objectEnabledInput = document.getElementById("objectEnabledInput");
 // Objects that do something when touched (or, for the start, when playing) can be switched off.
-const hasFunction = object => object.type === "spike" || object.type === "door" || object.type === "start";
+const hasFunction = object => object.type === "spike" || object.type === "door" || object.type === "start" || object.type === "saw";
 
 function openObjectEditor(targetObjects) {
     const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
@@ -71,7 +74,7 @@ function openObjectEditor(targetObjects) {
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
         ? `Edit ${targets.length} Selected ${allBlocks ? "Blocks" : "Objects"}`
-        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : targets[0].type === "start" ? "Starting Position" : "Green Door"}`;
+        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : targets[0].type === "saw" ? "Saw" : targets[0].type === "start" ? "Starting Position" : "Green Door"}`;
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
     const opacityPercent = Math.round((1 - (Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1)) * 100);
     objectOpacityInput.value = String(opacityPercent);
@@ -89,9 +92,9 @@ function openObjectEditor(targetObjects) {
     collisionSettings.style.display = onlyStart ? "none" : "grid";
     const kind = targets.every(object => object.type === targets[0].type) ? targets[0].type : "mixed";
     collisionCaption.textContent = kind === "mixed"
-        ? "Sides: blocks are solid, spikes are deadly, and doors work only from checked sides. Uncheck a side to turn that off."
-        : kind === "spike"
-        ? "Deadly from these sides. Uncheck a side and walking into the spike from there is harmless."
+        ? "Sides: blocks are solid, spikes and saws are deadly, and doors work only from checked sides. Uncheck a side to turn that off."
+        : kind === "spike" || kind === "saw"
+        ? `Deadly from these sides. Uncheck a side and walking into the ${kind} from there is harmless.`
         : kind === "door"
             ? "Works from these sides. Uncheck a side and walking into the door from there does nothing."
             : "Solid on these sides. Uncheck a side to pass through it from there.";
@@ -166,11 +169,13 @@ function setTool(tool) {
     spikeTool.classList.toggle("selected", tool === "spike");
     doorTool.classList.toggle("selected", tool === "door");
     startTool.classList.toggle("selected", tool === "start");
+    sawTool.classList.toggle("selected", tool === "saw");
 }
 blockTool.addEventListener("click", () => setTool("block"));
 spikeTool.addEventListener("click", () => setTool("spike"));
 doorTool.addEventListener("click", () => setTool("door"));
 startTool.addEventListener("click", () => setTool("start"));
+sawTool.addEventListener("click", () => setTool("saw"));
 
 // Highest the camera may scroll: at least MAX_HEIGHT, or higher if the level already reaches above that.
 function minCameraY() {
@@ -188,12 +193,28 @@ function screenToWorld(event) {
     };
 }
 
+// Finds the object covering a grid cell (a saw covers four cells).
+function objectAtCell(cellX, cellY) {
+    return objects.find(object => cellX >= object.x && cellX < object.x + object.w && cellY >= object.y && cellY < object.y + object.h);
+}
+
 function addObjectAt(worldX, worldY) {
     const x = Math.floor(worldX / GRID) * GRID;
     const y = Math.floor(worldY / GRID) * GRID;
     // The bottom two grid rows are reserved for the solid floor.
     if (y < -MAX_HEIGHT || y >= FLOOR_Y) return;
     // A level has exactly one starting position, so placing a new one removes any other.
+    // Nothing can be placed inside a saw.
+    if (objectAtCell(x, y)?.type === "saw") return;
+    if (selectedTool === "saw") {
+        // The saw's top-left corner is the clicked tile. It needs its whole 2x2 area free and above the floor.
+        if (y + SAW_SIZE > FLOOR_Y) return;
+        const blocked = objects.some(o => o.x < x + SAW_SIZE && o.x + o.w > x && o.y < y + SAW_SIZE && o.y + o.h > y);
+        if (blocked) return;
+        objects.push({ type: "saw", x, y, w: SAW_SIZE, h: SAW_SIZE, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true } });
+        autosaveDraft();
+        return;
+    }
     objects = objects.filter(object => !(object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
     if (selectedTool === "start") {
         objects.push({ type: "start", x, y, w: GRID, h: GRID, opacity: 1 });
@@ -283,7 +304,7 @@ canvas.addEventListener("pointerup", event => {
         const point = screenToWorld(event);
         const cellX = Math.floor(point.x / GRID) * GRID;
         const cellY = Math.floor(point.y / GRID) * GRID;
-        const existingObject = objects.find(object => object.x === cellX && object.y === cellY);
+        const existingObject = objectAtCell(cellX, cellY);
 
         if (event.ctrlKey && existingObject && existingObject.type !== "start") {
             if (selectedObjects.has(existingObject)) selectedObjects.delete(existingObject);
@@ -343,7 +364,8 @@ canvas.addEventListener("contextmenu", event => {
     const x = Math.floor(point.x / GRID) * GRID;
     const y = Math.floor(point.y / GRID) * GRID;
     const before = objects.length;
-    objects = objects.filter(object => !(object.x === x && object.y === y));
+    const erased = objectAtCell(x, y); // Erasing any tile of a saw removes the whole saw.
+    objects = objects.filter(object => object !== erased);
     for (const object of [...selectedObjects]) if (!objects.includes(object)) selectedObjects.delete(object);
     if (objects.length !== before) autosaveDraft();
     draw();
@@ -443,6 +465,25 @@ function drawObjects() {
                 ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
                 ctx.fillText("START", 0, top + 9);
             }
+        } else if (object.type === "saw") {
+            ctx.rotate(sawSpin);
+            const outer = object.w / 2 - 2, inner = outer - 9, teeth = 14, step = Math.PI * 2 / teeth;
+            ctx.beginPath();
+            for (let i = 0; i < teeth; i++) {
+                const a = i * step;
+                ctx.lineTo(Math.cos(a) * inner, Math.sin(a) * inner);
+                ctx.lineTo(Math.cos(a + step * 0.2) * outer, Math.sin(a + step * 0.2) * outer);
+                ctx.lineTo(Math.cos(a + step * 0.85) * inner, Math.sin(a + step * 0.85) * inner);
+            }
+            ctx.closePath();
+            ctx.fillStyle = "#c9ced6"; ctx.fill();
+            ctx.lineWidth = 2; ctx.strokeStyle = "#6b7078"; ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, 0, inner - 5, 0, Math.PI * 2);
+            ctx.lineWidth = 3; ctx.strokeStyle = "#ff4545"; ctx.stroke();
+            ctx.fillStyle = "#6b7078";
+            ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#24150d";
+            ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
         } else if (object.type === "spike") {
             ctx.fillStyle = "#ff4545";
             ctx.beginPath();
@@ -558,6 +599,11 @@ function rectsOverlap(a, b) {
 }
 // Remembers which side the player entered each spike/door from, until they leave it.
 const triggerEntrySides = new Map();
+function rectHitsCircle(r, cx, cy, radius) {
+    const nearX = Math.max(r.x, Math.min(cx, r.x + r.w));
+    const nearY = Math.max(r.y, Math.min(cy, r.y + r.h));
+    return (cx - nearX) ** 2 + (cy - nearY) ** 2 < radius * radius;
+}
 function findEntrySide(prev, now, box) {
     const depth = {
         left: now.x + now.w - box.x,
@@ -630,15 +676,22 @@ function updatePlay(dt) {
     // Spikes and doors only trigger if the side the player entered from is enabled.
     const prevRect = { x: oldX, y: oldY, w: player.w, h: player.h };
     for (const object of objects) {
-        if (object.type !== "spike" && object.type !== "door") continue;
+        const isSaw = object.type === "saw";
+        if (object.type !== "spike" && object.type !== "door" && !isSaw) continue;
         if (object.enabled === false) continue; // Disabled objects do nothing.
-        const hitbox = object.type === "spike"
-            ? { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 }
-            : object;
-        if (!rectsOverlap(player, hitbox)) { triggerEntrySides.delete(object); continue; }
+        const hitbox = isSaw
+            ? { x: object.x + 5, y: object.y + 5, w: object.w - 10, h: object.h - 10 }
+            : object.type === "spike"
+                ? { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 }
+                : object;
+        // A saw is round, so it only hurts where the blade actually is.
+        const touching = isSaw
+            ? rectHitsCircle(player, hitbox.x + hitbox.w / 2, hitbox.y + hitbox.h / 2, hitbox.w / 2)
+            : rectsOverlap(player, hitbox);
+        if (!touching) { triggerEntrySides.delete(object); continue; }
         if (!triggerEntrySides.has(object)) triggerEntrySides.set(object, findEntrySide(prevRect, player, hitbox));
         if (object.collisions?.[triggerEntrySides.get(object)] === false) continue;
-        if (object.type === "spike") { respawnPlayer(); break; }
+        if (object.type === "spike" || isSaw) { respawnPlayer(); break; }
         levelWon = true; keys = {}; break;
     }
     if (player.y > FLOOR_Y + 300) respawnPlayer();
@@ -658,7 +711,9 @@ function draw() {
 function frame(timestamp) {
     const dt = lastFrame ? timestamp - lastFrame : 16.67;
     lastFrame = timestamp;
+    sawSpin = timestamp / 1000 * 5;
     if (playMode) { updatePlay(dt); drawPlay(); }
+    else if (objects.some(object => object.type === "saw")) drawEditor(); // keep saws spinning in the editor
     requestAnimationFrame(frame);
 }
 
@@ -697,7 +752,7 @@ function exportLevel(level) {
 function normalizeImportedObjects(rawObjects) {
     if (!Array.isArray(rawObjects)) throw new Error("The file does not contain a level object list.");
     const normalizedList = rawObjects.map((object, index) => {
-        if (!object || !["block", "spike", "door", "start"].includes(object.type) ||
+        if (!object || !["block", "spike", "door", "start", "saw"].includes(object.type) ||
             !Number.isFinite(object.x) || !Number.isFinite(object.y)) {
             throw new Error(`Object ${index + 1} is invalid.`);
         }
@@ -705,8 +760,8 @@ function normalizeImportedObjects(rawObjects) {
             ...object,
             x: Math.round(object.x / GRID) * GRID,
             y: Math.round(object.y / GRID) * GRID,
-            w: Number.isFinite(object.w) && object.w > 0 ? object.w : GRID,
-            h: Number.isFinite(object.h) && object.h > 0 ? object.h : GRID,
+            w: Number.isFinite(object.w) && object.w > 0 ? object.w : (object.type === "saw" ? SAW_SIZE : GRID),
+            h: Number.isFinite(object.h) && object.h > 0 ? object.h : (object.type === "saw" ? SAW_SIZE : GRID),
             rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0
         };
         if (normalized.type !== "start") {
@@ -944,14 +999,14 @@ function togglePlay() {
         keys = {};
         respawnPlayer();
         playButton.textContent = "■ Back to Editor";
-        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true; startTool.disabled = true;
+        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true; startTool.disabled = true; sawTool.disabled = true;
         saveButton.disabled = true;
         drawPlay();
     } else {
         playMode = false;
         keys = {};
         playButton.textContent = "▶ Play";
-        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false; startTool.disabled = false;
+        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false; startTool.disabled = false; sawTool.disabled = false;
         saveButton.disabled = false;
         drawEditor();
     }
