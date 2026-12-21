@@ -35,6 +35,7 @@ const objectEditModal = document.getElementById("objectEditModal");
 const objectRotationInput = document.getElementById("objectRotationInput");
 const objectEditTitle = document.getElementById("objectEditTitle");
 let editingObject = null;
+let editingOriginalOpacity = null;
 const objectHideOutlinesInput = document.getElementById("objectHideOutlinesInput");
 const objectOutlineToggle = document.getElementById("objectOutlineToggle");
 const collisionSettings = document.getElementById("collisionSettings");
@@ -48,6 +49,7 @@ const collisionInputs = {
 function openObjectEditor(targetObjects) {
     const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
     editingObject = targets;
+    editingOriginalOpacity = new Map(targets.map(object => [object, Number.isFinite(object.opacity) ? object.opacity : 1]));
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
         ? `Edit ${targets.length} Selected Blocks`
@@ -68,9 +70,16 @@ function openObjectEditor(targetObjects) {
     objectRotationInput.select();
 }
 
-function closeObjectEditor() {
+function closeObjectEditor(restoreChanges = false) {
+    if (restoreChanges && editingObject && editingOriginalOpacity) {
+        for (const object of editingObject) {
+            object.opacity = editingOriginalOpacity.get(object) ?? 1;
+        }
+        drawEditor();
+    }
     objectEditModal.style.display = "none";
     editingObject = null;
+    editingOriginalOpacity = null;
     objectRotationInput.disabled = false;
 }
 
@@ -285,6 +294,31 @@ function drawObjects() {
             ctx.lineTo(left + object.w - 3, top + object.h - 3);
             ctx.closePath(); ctx.fill();
             ctx.strokeStyle = "#a92323"; ctx.stroke();
+        }
+
+        // Fully transparent objects remain identifiable in the editor with a crossed-eye marker.
+        if (!playMode && Number.isFinite(object.opacity) && object.opacity <= 0.001) {
+            ctx.save();
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = "round";
+            ctx.strokeStyle = "#fff4df";
+            ctx.fillStyle = "#fff4df";
+            ctx.shadowColor = "#17120d";
+            ctx.shadowBlur = 3;
+            ctx.beginPath();
+            ctx.moveTo(-13, 0);
+            ctx.quadraticCurveTo(0, -11, 13, 0);
+            ctx.quadraticCurveTo(0, 11, -13, 0);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-12, 12);
+            ctx.lineTo(12, -12);
+            ctx.stroke();
+            ctx.restore();
         }
         ctx.restore();
 
