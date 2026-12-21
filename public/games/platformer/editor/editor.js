@@ -2,11 +2,14 @@ const canvas = document.getElementById("editorCanvas");
 const ctx = canvas.getContext("2d");
 const GRID = 40;
 const FLOOR_Y = canvas.height - GRID * 2;
+// How far above the starting view a level can reach (in pixels). The camera never goes below the floor.
+const MAX_HEIGHT = GRID * 100;
 const STORAGE_KEY = "orangePlatformerEditorSaves_v1";
 const DRAFT_KEY = "orangePlatformerEditorDraft_v1";
 
 let selectedTool = "block";
 let cameraX = 0;
+let cameraY = 0; // 0 = floor view; negative = scrolled up
 let objects = [];
 let levelName = "Untitled Level";
 let currentSaveId = null;
@@ -14,6 +17,7 @@ let pointerStart = null;
 let selectedObjects = new Set();
 let didDrag = false;
 let dragCameraStart = 0;
+let dragCameraStartY = 0;
 let isCtrlSelecting = false;
 let selectionRect = null;
 let playMode = false;
@@ -147,11 +151,19 @@ blockTool.addEventListener("click", () => setTool("block"));
 spikeTool.addEventListener("click", () => setTool("spike"));
 doorTool.addEventListener("click", () => setTool("door"));
 
+// Highest the camera may scroll: at least MAX_HEIGHT, or higher if the level already reaches above that.
+function minCameraY() {
+    return Math.min(-MAX_HEIGHT, ...objects.map(o => o.y));
+}
+function clampCameraY(value) {
+    return Math.max(minCameraY(), Math.min(0, value));
+}
+
 function screenToWorld(event) {
     const rect = canvas.getBoundingClientRect();
     return {
         x: (event.clientX - rect.left) * canvas.width / rect.width + cameraX,
-        y: (event.clientY - rect.top) * canvas.height / rect.height
+        y: (event.clientY - rect.top) * canvas.height / rect.height + cameraY
     };
 }
 
@@ -159,7 +171,7 @@ function addObjectAt(worldX, worldY) {
     const x = Math.floor(worldX / GRID) * GRID;
     const y = Math.floor(worldY / GRID) * GRID;
     // The bottom two grid rows are reserved for the solid floor.
-    if (y < 0 || y >= FLOOR_Y) return;
+    if (y < -MAX_HEIGHT || y >= FLOOR_Y) return;
     objects = objects.filter(object => !(object.x === x && object.y === y));
     objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
     autosaveDraft();
@@ -191,6 +203,7 @@ canvas.addEventListener("pointerdown", event => {
     const point = canvasPointFromEvent(event);
     pointerStart = { x: point.x, y: point.y, clientX: event.clientX, clientY: event.clientY };
     dragCameraStart = cameraX;
+    dragCameraStartY = cameraY;
     isCtrlSelecting = event.ctrlKey || ctrlKeyDown;
     selectionRect = null;
     didDrag = false;
@@ -215,7 +228,9 @@ canvas.addEventListener("pointermove", event => {
         };
     } else {
         const scale = canvas.width / canvas.getBoundingClientRect().width;
+        const scaleY = canvas.height / canvas.getBoundingClientRect().height;
         cameraX = Math.max(0, Math.round((dragCameraStart - dx * scale) / GRID) * GRID);
+        cameraY = clampCameraY(Math.round((dragCameraStartY - dy * scaleY) / GRID) * GRID);
     }
     draw();
 });
@@ -224,7 +239,7 @@ canvas.addEventListener("pointerup", event => {
 
     if (didDrag && isCtrlSelecting && selectionRect) {
         const left = selectionRect.x + cameraX;
-        const top = selectionRect.y;
+        const top = selectionRect.y + cameraY;
         const right = left + selectionRect.w;
         const bottom = top + selectionRect.h;
         selectedObjects.clear();
@@ -273,6 +288,28 @@ canvas.addEventListener("pointercancel", () => {
     selectionRect = null;
     draw();
 });
+// Mouse wheel scrolls up/down one grid row per notch; Shift+wheel (or a sideways swipe) scrolls horizontally.
+let wheelAccumX = 0, wheelAccumY = 0;
+canvas.addEventListener("wheel", event => {
+    if (playMode) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : 1;
+    const dx = event.deltaX * unit, dy = event.deltaY * unit;
+    if (event.shiftKey || Math.abs(dx) > Math.abs(dy)) {
+        wheelAccumX += dx || dy;
+        const steps = Math.trunc(wheelAccumX / GRID);
+        if (!steps) return;
+        wheelAccumX -= steps * GRID;
+        cameraX = Math.max(0, cameraX + steps * GRID);
+    } else {
+        wheelAccumY += dy;
+        const steps = Math.trunc(wheelAccumY / GRID);
+        if (!steps) return;
+        wheelAccumY -= steps * GRID;
+        cameraY = clampCameraY(cameraY + steps * GRID);
+    }
+    draw();
+}, { passive: false });
 canvas.addEventListener("contextmenu", event => {
     event.preventDefault();
     if (playMode) return;
@@ -288,35 +325,39 @@ canvas.addEventListener("contextmenu", event => {
 
 function drawFloor() {
     // Continuous two-cell-high floor, extending with the editor world.
+    const floorTop = FLOOR_Y - cameraY;
+    if (floorTop >= canvas.height) return; // Floor is scrolled out of view.
     const screenStart = 0;
     ctx.fillStyle = "#754018";
-    ctx.fillRect(screenStart, FLOOR_Y, canvas.width, canvas.height - FLOOR_Y);
+    ctx.fillRect(screenStart, floorTop, canvas.width, canvas.height - floorTop);
     ctx.fillStyle = "#9b541c";
-    ctx.fillRect(screenStart, FLOOR_Y, canvas.width, 5);
+    ctx.fillRect(screenStart, floorTop, canvas.width, 5);
 
     const firstX = Math.floor(cameraX / GRID) * GRID;
     for (let x = firstX; x < cameraX + canvas.width + GRID; x += GRID) {
-        for (let y = FLOOR_Y; y < canvas.height; y += GRID) {
+        for (let y = FLOOR_Y; y < FLOOR_Y + GRID * 2; y += GRID) {
+            const sy = y - cameraY;
             ctx.fillStyle = y === FLOOR_Y ? "#9b541c" : "#754018";
-            ctx.fillRect(x - cameraX + 1, y + 1, GRID - 2, GRID - 2);
+            ctx.fillRect(x - cameraX + 1, sy + 1, GRID - 2, GRID - 2);
             ctx.strokeStyle = "#c47a32";
             ctx.lineWidth = 1;
-            ctx.strokeRect(x - cameraX + 1, y + 1, GRID - 2, GRID - 2);
+            ctx.strokeRect(x - cameraX + 1, sy + 1, GRID - 2, GRID - 2);
         }
     }
     ctx.fillStyle = "#ffad32";
-    ctx.fillRect(0, FLOOR_Y, canvas.width, 3);
+    ctx.fillRect(0, floorTop, canvas.width, 3);
 }
 
 function drawObjects() {
     for (const object of objects) {
         const sx = object.x - cameraX;
-        if (sx + object.w < 0 || sx > canvas.width) continue;
+        const sy = object.y - cameraY;
+        if (sx + object.w < 0 || sx > canvas.width || sy + object.h < 0 || sy > canvas.height) continue;
 
         // Rotation is stored on each object, so it is preserved by saves and drafts.
         ctx.save();
         ctx.globalAlpha = Number.isFinite(object.opacity) ? Math.max(0, Math.min(1, object.opacity)) : 1;
-        ctx.translate(sx + object.w / 2, object.y + object.h / 2);
+        ctx.translate(sx + object.w / 2, sy + object.h / 2);
         ctx.rotate(((Number(object.rotation) || 0) * Math.PI) / 180);
         const left = -object.w / 2;
         const top = -object.h / 2;
@@ -407,7 +448,7 @@ function drawObjects() {
             ctx.lineWidth = 4;
             ctx.shadowColor = "#168cff";
             ctx.shadowBlur = 8;
-            ctx.strokeRect(sx + 2, object.y + 2, object.w - 4, object.h - 4);
+            ctx.strokeRect(sx + 2, sy + 2, object.w - 4, object.h - 4);
             ctx.restore();
         }
     }
@@ -417,14 +458,15 @@ function drawEditor() {
     ctx.fillStyle = "#24150d";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    ctx.translate(-cameraX, 0);
+    ctx.translate(-cameraX, -cameraY);
     ctx.strokeStyle = "#4a3020";
     ctx.lineWidth = 1;
     const firstGridX = Math.floor(cameraX / GRID) * GRID;
     for (let x = firstGridX; x <= cameraX + canvas.width + GRID; x += GRID) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, cameraY); ctx.lineTo(x, cameraY + canvas.height); ctx.stroke();
     }
-    for (let y = 0; y <= canvas.height; y += GRID) {
+    const firstGridY = Math.floor(cameraY / GRID) * GRID;
+    for (let y = firstGridY; y <= cameraY + canvas.height + GRID; y += GRID) {
         ctx.beginPath(); ctx.moveTo(cameraX, y); ctx.lineTo(cameraX + canvas.width, y); ctx.stroke();
     }
     ctx.restore();
@@ -443,14 +485,15 @@ function drawEditor() {
 
     ctx.fillStyle = "#fff4df";
     ctx.font = "13px Arial";
-    ctx.fillText(`EDITING  |  Camera: ${cameraX}px  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
+    const rowsUp = Math.round(-cameraY / GRID);
+    ctx.fillText(`EDITING  |  Camera: ${cameraX}px, ${rowsUp} rows up  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
     ctx.fillStyle = "#ffd08a";
-    ctx.fillText("FLOOR", 12, FLOOR_Y + 24);
+    if (FLOOR_Y + 24 - cameraY < canvas.height) ctx.fillText("FLOOR", 12, FLOOR_Y + 24 - cameraY);
 }
 
 function drawOrange() {
     const cx = player.x + player.w / 2 - cameraX;
-    const cy = player.y + player.h / 2;
+    const cy = player.y + player.h / 2 - cameraY;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(player.rotation);
     const gradient = ctx.createRadialGradient(-7, -8, 2, 0, 0, 19);
     gradient.addColorStop(0, "#ffad32"); gradient.addColorStop(0.65, "#f47c00"); gradient.addColorStop(1, "#c95500");
@@ -498,6 +541,7 @@ function respawnPlayer() {
     levelWon = false;
     player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
     cameraX = 0;
+    cameraY = 0;
 }
 function updatePlay(dt) {
     if (levelWon) return;
@@ -555,9 +599,12 @@ function updatePlay(dt) {
         if (object.type === "spike") { respawnPlayer(); break; }
         levelWon = true; keys = {}; break;
     }
-    if (player.y > canvas.height + 100) respawnPlayer();
+    if (player.y > FLOOR_Y + 300) respawnPlayer();
     const targetCamera = Math.max(0, player.x - canvas.width * 0.62);
     cameraX += (targetCamera - cameraX) * Math.min(1, 0.16 * step);
+    // Follow the player upward, but never scroll below the floor view.
+    const targetCameraY = clampCameraY(player.y - canvas.height * 0.6);
+    cameraY += (targetCameraY - cameraY) * Math.min(1, 0.16 * step);
 }
 
 
@@ -578,7 +625,7 @@ function getSavedLevels() {
     catch { return []; }
 }
 function autosaveDraft() {
-    const draft = { name: levelName, objects: objects.map(o => ({ ...o })), cameraX, saveId: currentSaveId, updatedAt: Date.now() };
+    const draft = { name: levelName, objects: objects.map(o => ({ ...o })), cameraX, cameraY, saveId: currentSaveId, updatedAt: Date.now() };
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
     catch (error) { console.warn("Could not autosave draft", error); }
 }
@@ -707,7 +754,7 @@ importLevelInput.addEventListener("change", async () => {
         selectedObjects.clear();
         levelName = importedName;
         currentSaveId = entry.id;
-        cameraX = 0;
+        cameraX = 0; cameraY = 0;
         saveModal.style.display = "none";
         autosaveDraft();
         drawEditor();
@@ -740,7 +787,7 @@ saveNameForm.addEventListener("submit", event => {
 
 document.getElementById("newLevelButton").addEventListener("click", () => {
     if (objects.length && !confirm("Start a new empty level? Your current work is kept in the autosave draft.")) return;
-    autosaveDraft(); objects = []; cameraX = 0; levelName = "Untitled Level"; currentSaveId = null; selectedObjects.clear(); autosaveDraft(); drawEditor();
+    autosaveDraft(); objects = []; cameraX = 0; cameraY = 0; levelName = "Untitled Level"; currentSaveId = null; selectedObjects.clear(); autosaveDraft(); drawEditor();
 });
 
 document.getElementById("openSavesButton").addEventListener("click", openSaves);
@@ -771,7 +818,7 @@ function openSaves() {
             selectedObjects.clear();
             levelName = save.name || "Untitled Level";
             currentSaveId = save.id;
-            cameraX = 0;
+            cameraX = 0; cameraY = 0;
             saveModal.style.display = "none";
             autosaveDraft();
             drawEditor();
@@ -835,7 +882,7 @@ function restoreDraft() {
                     : {})
             }));
             selectedObjects.clear();
-            levelName = draft.name || "Untitled Level"; currentSaveId = draft.saveId || null; cameraX = Math.max(0, Number(draft.cameraX) || 0);
+            levelName = draft.name || "Untitled Level"; currentSaveId = draft.saveId || null; cameraX = Math.max(0, Number(draft.cameraX) || 0); cameraY = clampCameraY(Number(draft.cameraY) || 0);
         }
     } catch (error) { console.warn("Could not restore editor draft", error); }
 }
