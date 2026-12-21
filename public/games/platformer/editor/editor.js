@@ -235,10 +235,11 @@ canvas.addEventListener("pointerup", event => {
             const group = [...selectedObjects].filter(object => objects.includes(object));
             openObjectEditor(group.length ? group : existingObject);
         } else {
+            const hadSelection = selectedObjects.size > 0;
             selectedObjects.clear();
             closeObjectEditor();
             if (existingObject) openObjectEditor(existingObject);
-            else addObjectAt(point.x, point.y);
+            else if (!hadSelection) addObjectAt(point.x, point.y);
         }
     }
 
