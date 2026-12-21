@@ -41,6 +41,7 @@ let editingOriginalOpacity = null;
 const objectHideOutlinesInput = document.getElementById("objectHideOutlinesInput");
 const objectOutlineToggle = document.getElementById("objectOutlineToggle");
 const collisionSettings = document.getElementById("collisionSettings");
+const collisionCaption = document.getElementById("collisionCaption");
 const collisionInputs = {
     left: document.getElementById("collisionLeftInput"),
     right: document.getElementById("collisionRightInput"),
@@ -62,7 +63,13 @@ function openObjectEditor(targetObjects) {
     objectOpacityValue.textContent = `${opacityPercent}%`;
     objectRotationInput.disabled = false;
     objectOutlineToggle.style.display = allBlocks ? "flex" : "none";
-    collisionSettings.style.display = allBlocks ? "grid" : "none";
+    collisionSettings.style.display = "grid";
+    const kind = targets.every(object => object.type === targets[0].type) ? targets[0].type : "block";
+    collisionCaption.textContent = kind === "spike"
+        ? "Deadly from these sides. Uncheck a side and walking into the spike from there is harmless."
+        : kind === "door"
+            ? "Works from these sides. Uncheck a side and walking into the door from there does nothing."
+            : "Solid on these sides. Uncheck a side to pass through it from there.";
     objectHideOutlinesInput.checked = targets.every(object => object.hideTouchingOutlines === true);
     for (const side of Object.keys(collisionInputs)) {
         collisionInputs[side].checked = targets.every(object => !object.collisions || object.collisions[side] !== false);
@@ -106,11 +113,9 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
     const rotation = ((value % 360) + 360) % 360;
     for (const object of targets) {
         object.rotation = rotation;
-        if (object.type === "block") {
-            object.hideTouchingOutlines = objectHideOutlinesInput.checked;
-            object.collisions = { left: true, right: true, top: true, bottom: true, ...(object.collisions || {}) };
-            for (const side of Object.keys(collisionInputs)) object.collisions[side] = collisionInputs[side].checked;
-        }
+        if (object.type === "block") object.hideTouchingOutlines = objectHideOutlinesInput.checked;
+        object.collisions = { left: true, right: true, top: true, bottom: true, ...(object.collisions || {}) };
+        for (const side of Object.keys(collisionInputs)) object.collisions[side] = collisionInputs[side].checked;
     }
     autosaveDraft();
     closeObjectEditor();
@@ -144,7 +149,7 @@ function addObjectAt(worldX, worldY) {
     // The bottom two grid rows are reserved for the solid floor.
     if (y < 0 || y >= FLOOR_Y) return;
     objects = objects.filter(object => !(object.x === x && object.y === y));
-    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, ...(selectedTool === "block" ? { hideTouchingOutlines: false, collisions: { left: true, right: true, top: true, bottom: true } } : {}) });
+    objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
     autosaveDraft();
 }
 
@@ -459,7 +464,25 @@ function drawPlay() {
 function rectsOverlap(a, b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
+// Remembers which side the player entered each spike/door from, until they leave it.
+const triggerEntrySides = new Map();
+function findEntrySide(prev, now, box) {
+    const depth = {
+        left: now.x + now.w - box.x,
+        right: box.x + box.w - now.x,
+        top: now.y + now.h - box.y,
+        bottom: box.y + box.h - now.y
+    };
+    const cameFrom = [];
+    if (prev.x + prev.w <= box.x) cameFrom.push("left");
+    if (prev.x >= box.x + box.w) cameFrom.push("right");
+    if (prev.y + prev.h <= box.y) cameFrom.push("top");
+    if (prev.y >= box.y + box.h) cameFrom.push("bottom");
+    const pool = cameFrom.length ? cameFrom : Object.keys(depth);
+    return pool.reduce((best, side) => depth[side] < depth[best] ? side : best);
+}
 function respawnPlayer() {
+    triggerEntrySides.clear();
     levelWon = false;
     player = { x: 40, y: FLOOR_Y - 32, w: 32, h: 32, vx: 0, vy: 0, grounded: false, rotation: 0 };
     cameraX = 0;
@@ -507,13 +530,18 @@ function updatePlay(dt) {
         }
     }
 
+    // Spikes and doors only trigger if the side the player entered from is enabled.
+    const prevRect = { x: oldX, y: oldY, w: player.w, h: player.h };
     for (const object of objects) {
-        if (object.type === "spike" && rectsOverlap(player, { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 })) {
-            respawnPlayer(); break;
-        }
-        if (object.type === "door" && rectsOverlap(player, object)) {
-            levelWon = true; keys = {}; break;
-        }
+        if (object.type !== "spike" && object.type !== "door") continue;
+        const hitbox = object.type === "spike"
+            ? { x: object.x + 5, y: object.y + 10, w: object.w - 10, h: object.h - 10 }
+            : object;
+        if (!rectsOverlap(player, hitbox)) { triggerEntrySides.delete(object); continue; }
+        if (!triggerEntrySides.has(object)) triggerEntrySides.set(object, findEntrySide(prevRect, player, hitbox));
+        if (object.collisions?.[triggerEntrySides.get(object)] === false) continue;
+        if (object.type === "spike") { respawnPlayer(); break; }
+        levelWon = true; keys = {}; break;
     }
     if (player.y > canvas.height + 100) respawnPlayer();
     const targetCamera = Math.max(0, player.x - canvas.width * 0.62);
@@ -580,15 +608,13 @@ function normalizeImportedObjects(rawObjects) {
             h: Number.isFinite(object.h) && object.h > 0 ? object.h : GRID,
             rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0
         };
-        if (normalized.type === "block") {
-            normalized.collisions = {
-                left: object.collisions?.left !== false,
-                right: object.collisions?.right !== false,
-                top: object.collisions?.top !== false,
-                bottom: object.collisions?.bottom !== false
-            };
-            normalized.hideTouchingOutlines = object.hideTouchingOutlines === true;
-        }
+        normalized.collisions = {
+            left: object.collisions?.left !== false,
+            right: object.collisions?.right !== false,
+            top: object.collisions?.top !== false,
+            bottom: object.collisions?.bottom !== false
+        };
+        if (normalized.type === "block") normalized.hideTouchingOutlines = object.hideTouchingOutlines === true;
         return normalized;
     });
 }
@@ -726,7 +752,7 @@ function openSaves() {
                 ...(o.type === "block" && o.hideTouchingOutlines === undefined
                     ? { hideTouchingOutlines: save.hideSharedBlockOutlines === true }
                     : {}),
-                ...(o.type === "block" && !o.collisions
+                ...(!o.collisions
                     ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             })) : [];
@@ -792,7 +818,7 @@ function restoreDraft() {
                 ...(o.type === "block" && o.hideTouchingOutlines === undefined
                     ? { hideTouchingOutlines: draft.hideSharedBlockOutlines === true }
                     : {}),
-                ...(o.type === "block" && !o.collisions
+                ...(!o.collisions
                     ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             }));
