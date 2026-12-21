@@ -38,6 +38,8 @@ const objectRotationInput = document.getElementById("objectRotationInput");
 const objectEditTitle = document.getElementById("objectEditTitle");
 let editingObject = null;
 let editingOriginalOpacity = null;
+// Settings the player actually touched in the open dialog; only these get applied.
+const dirtyFields = new Set();
 const objectHideOutlinesInput = document.getElementById("objectHideOutlinesInput");
 const objectOutlineToggle = document.getElementById("objectOutlineToggle");
 const collisionSettings = document.getElementById("collisionSettings");
@@ -52,6 +54,7 @@ const collisionInputs = {
 function openObjectEditor(targetObjects) {
     const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
     editingObject = targets;
+    dirtyFields.clear();
     editingOriginalOpacity = new Map(targets.map(object => [object, Number.isFinite(object.opacity) ? object.opacity : 1]));
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
@@ -100,22 +103,29 @@ objectOpacityInput.addEventListener("input", () => {
         drawEditor();
     }
 });
+objectRotationInput.addEventListener("input", () => dirtyFields.add("rotation"));
+objectHideOutlinesInput.addEventListener("change", () => dirtyFields.add("outlines"));
+for (const side of Object.keys(collisionInputs)) {
+    collisionInputs[side].addEventListener("change", () => dirtyFields.add("collision-" + side));
+}
 document.getElementById("cancelObjectEditButton").addEventListener("click", () => closeObjectEditor(true));
 document.getElementById("objectEditForm").addEventListener("submit", event => {
     event.preventDefault();
     if (!editingObject) return closeObjectEditor();
     const value = Number(objectRotationInput.value);
-    if (!Number.isFinite(value)) {
+    if (dirtyFields.has("rotation") && !Number.isFinite(value)) {
         objectRotationInput.focus();
         return;
     }
     const targets = editingObject;
     const rotation = ((value % 360) + 360) % 360;
     for (const object of targets) {
-        object.rotation = rotation;
-        if (object.type === "block") object.hideTouchingOutlines = objectHideOutlinesInput.checked;
+        if (dirtyFields.has("rotation")) object.rotation = rotation;
+        if (object.type === "block" && dirtyFields.has("outlines")) object.hideTouchingOutlines = objectHideOutlinesInput.checked;
         object.collisions = { left: true, right: true, top: true, bottom: true, ...(object.collisions || {}) };
-        for (const side of Object.keys(collisionInputs)) object.collisions[side] = collisionInputs[side].checked;
+        for (const side of Object.keys(collisionInputs)) {
+            if (dirtyFields.has("collision-" + side)) object.collisions[side] = collisionInputs[side].checked;
+        }
     }
     autosaveDraft();
     closeObjectEditor();
