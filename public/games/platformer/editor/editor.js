@@ -6,9 +6,13 @@ const FLOOR_Y = canvas.height - GRID * 2;
 const MAX_HEIGHT = GRID * 100;
 const STORAGE_KEY = "orangePlatformerEditorSaves_v1";
 const DRAFT_KEY = "orangePlatformerEditorDraft_v1";
+const GRID_KEY = "orangePlatformerEditorGrid_v1";
 
 let selectedTool = "block";
 let cameraX = 0;
+// When the grid is off, objects are placed exactly where you click (centered on the cursor) instead of snapping to tiles.
+let gridEnabled = true;
+try { gridEnabled = localStorage.getItem(GRID_KEY) !== "off"; } catch (error) { /* keep the default */ }
 let cameraY = 0; // 0 = floor view; negative = scrolled up
 let objects = [];
 let levelName = "Untitled Level";
@@ -213,6 +217,19 @@ spikeTool.addEventListener("click", () => setTool("spike"));
 doorTool.addEventListener("click", () => setTool("door"));
 startTool.addEventListener("click", () => setTool("start"));
 sawTool.addEventListener("click", () => setTool("saw"));
+const gridToggleButton = document.getElementById("gridToggleButton");
+function updateGridButton() {
+    gridToggleButton.textContent = gridEnabled ? "▦ Grid: On" : "▢ Grid: Off";
+    gridToggleButton.classList.toggle("selected", gridEnabled);
+    gridToggleButton.title = gridEnabled ? "Snap objects to tiles" : "Place objects anywhere, centered on the cursor";
+}
+gridToggleButton.addEventListener("click", () => {
+    gridEnabled = !gridEnabled;
+    try { localStorage.setItem(GRID_KEY, gridEnabled ? "on" : "off"); } catch (error) { /* setting just won't persist */ }
+    updateGridButton();
+    draw();
+});
+updateGridButton();
 
 // Highest the camera may scroll: at least MAX_HEIGHT, or higher if the level already reaches above that.
 function minCameraY() {
@@ -230,35 +247,62 @@ function screenToWorld(event) {
     };
 }
 
-// Finds the object covering a grid cell (a saw covers four cells).
-function objectAtCell(cellX, cellY) {
-    return objects.find(object => cellX >= object.x && cellX < object.x + object.w && cellY >= object.y && cellY < object.y + object.h);
+// Finds the top-most object covering a world position (a saw covers a 2x2 area).
+function objectAtPoint(px, py) {
+    for (let i = objects.length - 1; i >= 0; i--) {
+        const object = objects[i];
+        if (px >= object.x && px < object.x + object.w && py >= object.y && py < object.y + object.h) return object;
+    }
+    return null;
+}
+const rectsTouchArea = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+function overlapsAny(x, y, w, h) {
+    return objects.some(object => rectsTouchArea(object, { x, y, w, h }));
+}
+const toolSize = tool => tool === "saw" ? SAW_SIZE : GRID;
+
+// Where the selected tool would put its object for a click at this world position, or null if that spot is not allowed.
+function computePlacement(worldX, worldY) {
+    const size = toolSize(selectedTool);
+    if (gridEnabled) {
+        // Snap to tiles; the clicked tile is the object's top-left corner.
+        const x = Math.floor(worldX / GRID) * GRID;
+        const y = Math.floor(worldY / GRID) * GRID;
+        // The bottom two grid rows are reserved for the solid floor.
+        if (y < -MAX_HEIGHT || y >= FLOOR_Y || y + size > FLOOR_Y) return null;
+        return { x, y, size };
+    }
+    // Free placement: centered on the cursor, kept inside the level (right of the left edge, above the floor).
+    if (worldY >= FLOOR_Y) return null;
+    const x = Math.max(0, Math.round(worldX - size / 2));
+    const y = Math.max(-MAX_HEIGHT, Math.min(FLOOR_Y - size, Math.round(worldY - size / 2)));
+    return { x, y, size };
 }
 
-function addObjectAt(worldX, worldY) {
-    const x = Math.floor(worldX / GRID) * GRID;
-    const y = Math.floor(worldY / GRID) * GRID;
-    // The bottom two grid rows are reserved for the solid floor.
-    if (y < -MAX_HEIGHT || y >= FLOOR_Y) return;
-    // A level has exactly one starting position, so placing a new one removes any other.
-    // Nothing can be placed inside a saw.
-    if (objectAtCell(x, y)?.type === "saw") return;
+// Returns true when something was placed. With skipOverlap, nothing is placed on top of existing objects (used by painting).
+function addObjectAt(worldX, worldY, skipOverlap = false) {
+    const place = computePlacement(worldX, worldY);
+    if (!place) return false;
+    const { x, y, size } = place;
+    if (skipOverlap && overlapsAny(x, y, size, size)) return false;
+    // Nothing can be placed inside a saw, and a saw needs a completely free area.
+    if (objects.some(object => object.type === "saw" && rectsTouchArea(object, { x, y, w: size, h: size }))) return false;
     if (selectedTool === "saw") {
-        // The saw's top-left corner is the clicked tile. It needs its whole 2x2 area free and above the floor.
-        if (y + SAW_SIZE > FLOOR_Y) return;
-        const blocked = objects.some(o => o.x < x + SAW_SIZE && o.x + o.w > x && o.y < y + SAW_SIZE && o.y + o.h > y);
-        if (blocked) return;
+        if (overlapsAny(x, y, size, size)) return false;
         objects.push({ type: "saw", x, y, w: SAW_SIZE, h: SAW_SIZE, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true } });
         autosaveDraft();
-        return;
+        return true;
     }
-    objects = objects.filter(object => !(object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
+    // A level has exactly one starting position, so placing a new one removes any other.
+    // On the grid, placing on a tile that already holds an object replaces it.
+    objects = objects.filter(object => !(gridEnabled && object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
     if (selectedTool === "start") {
         objects.push({ type: "start", x, y, w: GRID, h: GRID, opacity: 1 });
     } else {
         objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
     }
     autosaveDraft();
+    return true;
 }
 
 let ctrlKeyDown = false;
@@ -283,14 +327,22 @@ let isPainting = false;
 let lastPaintCell = null;
 let paintedStart = false;
 function paintCell(cellX, cellY) {
-    if (objectAtCell(cellX, cellY)) return; // Painting never replaces or edits existing objects.
-    if (selectedTool === "start") {
-        if (paintedStart) return; // Only one starting position exists, so a drag places just one.
-        paintedStart = true;
-    }
-    addObjectAt(cellX, cellY);
+    if (selectedTool === "start" && paintedStart) return; // Only one starting position exists, so a drag places just one.
+    // Painting never replaces or edits existing objects.
+    if (addObjectAt(cellX, cellY, true) && selectedTool === "start") paintedStart = true;
 }
-// Calls action(x, y) for every tile between the last tile and the one under the cursor, so fast drags leave no gaps.
+// Calls action(x, y) for every point between the last point and the cursor, so fast drags leave no gaps.
+function walkPoints(event, lastPoint, action, step = 4) {
+    const point = screenToWorld(event);
+    const from = lastPoint || point;
+    const steps = Math.max(1, Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) / step));
+    for (let i = lastPoint ? 1 : 0; i <= steps; i++) {
+        const t = i / steps;
+        action(from.x + (point.x - from.x) * t, from.y + (point.y - from.y) * t);
+    }
+    return point;
+}
+// Calls action(x, y) for every tile between the last tile and the one under the cursor.
 function walkCells(event, lastCell, action) {
     const point = screenToWorld(event);
     const cell = { x: Math.floor(point.x / GRID), y: Math.floor(point.y / GRID) };
@@ -302,15 +354,25 @@ function walkCells(event, lastCell, action) {
     }
     return cell;
 }
+let lastPaintPoint = null, lastPlacedAt = null;
 function paintTo(event) {
-    lastPaintCell = walkCells(event, lastPaintCell, paintCell);
+    if (gridEnabled) { lastPaintCell = walkCells(event, lastPaintCell, paintCell); return; }
+    // Grid off: place a new object each time the cursor has moved one object-width from the last one, so rows come out
+    // edge to edge without stacking.
+    const size = toolSize(selectedTool);
+    lastPaintPoint = walkPoints(event, lastPaintPoint, (px, py) => {
+        if (lastPlacedAt && Math.max(Math.abs(px - lastPlacedAt.x), Math.abs(py - lastPlacedAt.y)) < size) return;
+        const before = objects.length;
+        paintCell(px, py);
+        if (objects.length !== before || selectedTool === "start") lastPlacedAt = { x: px, y: py };
+    }, 1);
 }
 
 // Shift+right-drag erases every tile the cursor passes over (erasing any tile of a saw removes the whole saw).
 let isErasing = false;
-let lastEraseCell = null;
-function eraseCell(x, y) {
-    const erased = objectAtCell(x, y);
+let lastEraseCell = null; // last cursor position while erasing
+function eraseAtPoint(x, y) {
+    const erased = objectAtPoint(x, y);
     if (!erased) return;
     objects = objects.filter(object => object !== erased);
     selectedObjects.delete(erased);
@@ -320,7 +382,7 @@ canvas.addEventListener("pointerdown", event => {
     if (playMode || event.button !== 2) return;
     isErasing = true; lastEraseCell = null;
     canvas.setPointerCapture(event.pointerId);
-    if (event.shiftKey) { lastEraseCell = walkCells(event, null, eraseCell); draw(); }
+    if (event.shiftKey) { lastEraseCell = walkPoints(event, null, eraseAtPoint); draw(); }
 });
 
 canvas.addEventListener("dragstart", event => event.preventDefault());
@@ -339,7 +401,7 @@ canvas.addEventListener("pointerdown", event => {
 });
 canvas.addEventListener("pointermove", event => {
     if (isErasing && !playMode) {
-        if (event.shiftKey && (event.buttons & 2)) { lastEraseCell = walkCells(event, lastEraseCell, eraseCell); draw(); }
+        if (event.shiftKey && (event.buttons & 2)) { lastEraseCell = walkPoints(event, lastEraseCell, eraseAtPoint); draw(); }
         return;
     }
     if (!pointerStart || playMode) return;
@@ -353,7 +415,7 @@ canvas.addEventListener("pointermove", event => {
         didDrag = true;
         if (!isCtrlSelecting && event.shiftKey) {
             // Start painting from the tile where the drag began.
-            isPainting = true; lastPaintCell = null; paintedStart = false;
+            isPainting = true; lastPaintCell = null; lastPaintPoint = null; lastPlacedAt = null; paintedStart = false;
             selectedObjects.clear();
             closeObjectEditor();
             const startPoint = { clientX: pointerStart.clientX, clientY: pointerStart.clientY };
@@ -374,8 +436,9 @@ canvas.addEventListener("pointermove", event => {
     } else {
         const scale = canvas.width / canvas.getBoundingClientRect().width;
         const scaleY = canvas.height / canvas.getBoundingClientRect().height;
-        cameraX = Math.max(0, Math.round((dragCameraStart - dx * scale) / GRID) * GRID);
-        cameraY = clampCameraY(Math.round((dragCameraStartY - dy * scaleY) / GRID) * GRID);
+        const snap = value => gridEnabled ? Math.round(value / GRID) * GRID : Math.round(value);
+        cameraX = Math.max(0, snap(dragCameraStart - dx * scale));
+        cameraY = clampCameraY(snap(dragCameraStartY - dy * scaleY));
     }
     draw();
 });
@@ -401,9 +464,7 @@ canvas.addEventListener("pointerup", event => {
         closeObjectEditor();
     } else if (!didDrag) {
         const point = screenToWorld(event);
-        const cellX = Math.floor(point.x / GRID) * GRID;
-        const cellY = Math.floor(point.y / GRID) * GRID;
-        const existingObject = objectAtCell(cellX, cellY);
+        const existingObject = objectAtPoint(point.x, point.y);
 
         if (event.ctrlKey && existingObject && existingObject.type !== "start") {
             if (selectedObjects.has(existingObject)) selectedObjects.delete(existingObject);
@@ -463,9 +524,7 @@ canvas.addEventListener("contextmenu", event => {
     event.preventDefault();
     if (playMode) return;
     const point = screenToWorld(event);
-    const x = Math.floor(point.x / GRID) * GRID;
-    const y = Math.floor(point.y / GRID) * GRID;
-    eraseCell(x, y); // Erasing any tile of a saw removes the whole saw.
+    eraseAtPoint(point.x, point.y); // Erasing any part of a saw removes the whole saw.
     draw();
 });
 
@@ -635,6 +694,7 @@ function drawEditor() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.save();
     ctx.translate(-cameraX, -cameraY);
+    if (gridEnabled) {
     ctx.strokeStyle = "#4a3020";
     ctx.lineWidth = 1;
     const firstGridX = Math.floor(cameraX / GRID) * GRID;
@@ -644,6 +704,7 @@ function drawEditor() {
     const firstGridY = Math.floor(cameraY / GRID) * GRID;
     for (let y = firstGridY; y <= cameraY + canvas.height + GRID; y += GRID) {
         ctx.beginPath(); ctx.moveTo(cameraX, y); ctx.lineTo(cameraX + canvas.width, y); ctx.stroke();
+    }
     }
     ctx.restore();
     drawObjects();
@@ -856,8 +917,8 @@ function normalizeImportedObjects(rawObjects) {
         }
         const normalized = {
             ...object,
-            x: Math.round(object.x / GRID) * GRID,
-            y: Math.round(object.y / GRID) * GRID,
+            x: Math.round(object.x),
+            y: Math.round(object.y),
             w: Number.isFinite(object.w) && object.w > 0 ? object.w : (object.type === "saw" ? SAW_SIZE : GRID),
             h: Number.isFinite(object.h) && object.h > 0 ? object.h : (object.type === "saw" ? SAW_SIZE : GRID),
             rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0

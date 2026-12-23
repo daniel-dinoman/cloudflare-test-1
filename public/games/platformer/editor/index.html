@@ -69,13 +69,14 @@
 <main id="workspace">
     <canvas id="editorCanvas" width="900" height="480" tabindex="0" aria-label="Level editing grid"></canvas>
 </main>
-<p class="hint">Place blocks, spikes, a green exit door, and a spinning saw (2×2 tiles, deadly like a spike), a single starting position (where you spawn when you press Play) above the two-row floor. Click an existing object to edit its settings and rotation. Hold Ctrl and click blocks, spikes, or doors to multi-select them (selected objects are highlighted blue); release Ctrl and click a selected block to edit them together. Click elsewhere to clear the selection. Hold Shift and drag to paint the selected object across many tiles. Click and drag to scroll in any direction (the mouse wheel scrolls up and down, Shift+wheel scrolls sideways), so levels can go as high as you like. Right-click to erase, or hold Shift and right-drag to erase many tiles. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
+<p class="hint">Place blocks, spikes, a green exit door, and a spinning saw (2×2 tiles, deadly like a spike), a single starting position (where you spawn when you press Play) above the two-row floor. Click an existing object to edit its settings and rotation. Hold Ctrl and click blocks, spikes, or doors to multi-select them (selected objects are highlighted blue); release Ctrl and click a selected block to edit them together. Click elsewhere to clear the selection. Hold Shift and drag to paint the selected object across many tiles. Turn the Grid button off to place objects anywhere instead of snapping to tiles (they are centered on the cursor). Click and drag to scroll in any direction (the mouse wheel scrolls up and down, Shift+wheel scrolls sideways), so levels can go as high as you like. Right-click to erase, or hold Shift and right-drag to erase many tiles. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
 <div id="bottomBar">
     <button class="tool selected" data-tool="block" id="blockTool"><span class="swatch"></span> Orange Block</button>
     <button class="tool" data-tool="spike" id="spikeTool"><span class="spike-swatch"></span> Spike</button>
     <button class="tool" data-tool="door" id="doorTool"><span class="door-swatch"></span> Green Door</button>
     <button class="tool" data-tool="start" id="startTool"><span class="start-swatch"></span> Start Position</button>
     <button class="tool" data-tool="saw" id="sawTool"><span class="saw-swatch"></span> Saw</button>
+    <button class="tool selected" id="gridToggleButton" title="Snap objects to tiles">▦ Grid: On</button>
 </div>
 <div id="saveModal" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
     <div id="savePanel">
