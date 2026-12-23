@@ -14,6 +14,18 @@ let cameraX = 0;
 // When the grid is off, objects are placed exactly where you click (centered on the cursor) instead of snapping to tiles.
 let gridEnabled = true;
 try { gridEnabled = localStorage.getItem(GRID_KEY) !== "off"; } catch (error) { /* keep the default */ }
+// Layers let blocks overlap: each object lives on one layer (1, 2, 3, ...). Viewing one layer hides all the others, and
+// layer 0 ("All") shows everything but is view-only for placing.
+const MAX_LAYERS = 30;
+let activeLayer = 1;
+let layerCount = 1;
+const layerOf = object => Number.isInteger(object.layer) && object.layer >= 1 ? object.layer : 1;
+// While playing every layer is visible; in the editor only the active layer (or all of them on "All") is.
+const isVisibleObject = object => playMode || activeLayer === 0 || layerOf(object) === activeLayer;
+// Visible objects in drawing order: higher layers are drawn on top of lower ones.
+function visibleObjects() {
+    return objects.filter(isVisibleObject).sort((a, b) => layerOf(a) - layerOf(b));
+}
 // When the edit menu is off, clicking an existing object places the selected block instead of opening its settings.
 let editMenuEnabled = true;
 try { editMenuEnabled = localStorage.getItem(EDIT_MENU_KEY) !== "off"; } catch (error) { /* keep the default */ }
@@ -83,6 +95,8 @@ function accentColor(object, original, factor) {
     return color === DEFAULT_COLORS[object.type] ? original : darken(color, factor);
 }
 const objectColorInput = document.getElementById("objectColorInput");
+const objectIdInput = document.getElementById("objectIdInput");
+const objectLayerInput = document.getElementById("objectLayerInput");
 let editingOriginalColors = null;
 
 const objectRotationLabel = document.getElementById("objectRotationLabel");
@@ -99,6 +113,9 @@ function openObjectEditor(targetObjects) {
     editingOriginalOpacity = new Map(targets.map(object => [object, Number.isFinite(object.opacity) ? object.opacity : 1]));
     editingOriginalColors = new Map(targets.map(object => [object, object.color]));
     objectColorInput.value = objectColor(targets[0]);
+    objectIdInput.value = String(Number.isFinite(targets[0].id) ? targets[0].id : 0);
+    objectLayerInput.value = String(layerOf(targets[0]));
+    objectLayerInput.max = String(MAX_LAYERS);
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
         ? `Edit ${targets.length} Selected ${allBlocks ? "Blocks" : "Objects"}`
@@ -160,6 +177,8 @@ objectOpacityInput.addEventListener("input", () => {
     }
 });
 objectRotationInput.addEventListener("input", () => dirtyFields.add("rotation"));
+objectIdInput.addEventListener("input", () => dirtyFields.add("id"));
+objectLayerInput.addEventListener("input", () => dirtyFields.add("layer"));
 objectHideOutlinesInput.addEventListener("change", () => dirtyFields.add("outlines"));
 objectEnabledInput.addEventListener("change", () => dirtyFields.add("enabled"));
 // The color previews live on every selected object; Cancel puts the old colors back.
@@ -186,9 +205,22 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
         objectRotationInput.focus();
         return;
     }
+    // ID can be any number; the layer must be a whole number from 1 up.
+    const idValue = Number(objectIdInput.value);
+    if (dirtyFields.has("id") && (objectIdInput.value.trim() === "" || !Number.isFinite(idValue))) {
+        objectIdInput.focus();
+        return;
+    }
+    const layerValue = Number(objectLayerInput.value);
+    if (dirtyFields.has("layer") && !(Number.isInteger(layerValue) && layerValue >= 1 && layerValue <= MAX_LAYERS)) {
+        objectLayerInput.focus();
+        return;
+    }
     const targets = editingObject;
     const rotation = ((value % 360) + 360) % 360;
     for (const object of targets) {
+        if (dirtyFields.has("id")) object.id = idValue;
+        if (dirtyFields.has("layer")) object.layer = layerValue;
         // A color matching the base color is stored as "no custom color".
         if (object.color !== undefined && objectColor(object) === DEFAULT_COLORS[object.type]) delete object.color;
         if (dirtyFields.has("enabled") && hasFunction(object)) object.enabled = objectEnabledInput.checked;
@@ -200,6 +232,9 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
             if (dirtyFields.has("collision-" + side)) object.collisions[side] = collisionInputs[side].checked;
         }
     }
+    // Moving objects onto a layer that did not exist yet creates it.
+    refreshLayerCount(layerCount);
+    selectedObjects.clear();
     autosaveDraft();
     closeObjectEditor();
     drawEditor();
@@ -250,9 +285,46 @@ editMenuToggleButton.addEventListener("click", () => {
 });
 updateEditMenuButton();
 
+// Layer buttons: "All" (0), then one per layer.
+function renderLayerButtons() {
+    const holder = document.getElementById("layerButtons");
+    holder.innerHTML = "";
+    for (let layer = 0; layer <= layerCount; layer++) {
+        const button = document.createElement("button");
+        button.className = "layer-button" + (layer === activeLayer ? " selected" : "");
+        button.textContent = layer === 0 ? "All" : String(layer);
+        button.title = layer === 0 ? "Show every layer" : `Edit layer ${layer} (other layers are hidden)`;
+        button.addEventListener("click", () => setActiveLayer(layer));
+        holder.appendChild(button);
+    }
+    document.getElementById("addLayerButton").disabled = layerCount >= MAX_LAYERS;
+}
+function setActiveLayer(layer) {
+    activeLayer = layer;
+    selectedObjects.clear();
+    closeObjectEditor();
+    renderLayerButtons();
+    draw();
+}
+// Keeps the layer list long enough for every object (and for any empty layers the level declared).
+function refreshLayerCount(declared = 1) {
+    const highest = Math.max(1, ...objects.map(layerOf));
+    layerCount = Math.min(MAX_LAYERS, Math.max(highest, Number.isInteger(declared) ? declared : 1));
+    if (activeLayer > layerCount) activeLayer = 1;
+    renderLayerButtons();
+}
+document.getElementById("addLayerButton").addEventListener("click", () => {
+    if (layerCount >= MAX_LAYERS) return;
+    layerCount++;
+    setActiveLayer(layerCount);
+    autosaveDraft();
+});
+renderLayerButtons();
+
 // Bottom bar sections: Blocks (the placeable objects) and Settings.
 const barTabs = [
     { tab: document.getElementById("blocksTab"), panel: document.getElementById("blocksPanel") },
+    { tab: document.getElementById("layersTab"), panel: document.getElementById("layersPanel") },
     { tab: document.getElementById("settingsTab"), panel: document.getElementById("settingsPanel") }
 ];
 for (const section of barTabs) {
@@ -281,17 +353,21 @@ function screenToWorld(event) {
     };
 }
 
-// Finds the top-most object covering a world position (a saw covers a 2x2 area).
+// Finds the top-most visible object covering a world position (a saw covers a 2x2 area).
 function objectAtPoint(px, py) {
-    for (let i = objects.length - 1; i >= 0; i--) {
-        const object = objects[i];
-        if (px >= object.x && px < object.x + object.w && py >= object.y && py < object.y + object.h) return object;
+    let found = null;
+    for (const object of objects) {
+        if (!isVisibleObject(object)) continue;
+        if (px >= object.x && px < object.x + object.w && py >= object.y && py < object.y + object.h) {
+            if (!found || layerOf(object) >= layerOf(found)) found = object;
+        }
     }
-    return null;
+    return found;
 }
 const rectsTouchArea = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+// Only objects on the active layer count: other layers can be overlaid freely.
 function overlapsAny(x, y, w, h) {
-    return objects.some(object => rectsTouchArea(object, { x, y, w, h }));
+    return objects.some(object => layerOf(object) === activeLayer && rectsTouchArea(object, { x, y, w, h }));
 }
 const toolSize = tool => tool === "saw" ? SAW_SIZE : GRID;
 
@@ -315,25 +391,26 @@ function computePlacement(worldX, worldY) {
 
 // Returns true when something was placed. With skipOverlap, nothing is placed on top of existing objects (used by painting).
 function addObjectAt(worldX, worldY, skipOverlap = false) {
+    if (activeLayer === 0) return false; // "All" only views the level; pick a layer to place blocks.
     const place = computePlacement(worldX, worldY);
     if (!place) return false;
     const { x, y, size } = place;
     if (skipOverlap && overlapsAny(x, y, size, size)) return false;
     // Nothing can be placed inside a saw, and a saw needs a completely free area.
-    if (objects.some(object => object.type === "saw" && rectsTouchArea(object, { x, y, w: size, h: size }))) return false;
+    if (objects.some(object => object.type === "saw" && layerOf(object) === activeLayer && rectsTouchArea(object, { x, y, w: size, h: size }))) return false;
     if (selectedTool === "saw") {
         if (overlapsAny(x, y, size, size)) return false;
-        objects.push({ type: "saw", x, y, w: SAW_SIZE, h: SAW_SIZE, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true } });
+        objects.push({ type: "saw", x, y, w: SAW_SIZE, h: SAW_SIZE, opacity: 1, layer: activeLayer, id: 0, collisions: { left: true, right: true, top: true, bottom: true } });
         autosaveDraft();
         return true;
     }
     // A level has exactly one starting position, so placing a new one removes any other.
     // On the grid, placing on a tile that already holds an object replaces it.
-    objects = objects.filter(object => !(gridEnabled && object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
+    objects = objects.filter(object => !(gridEnabled && layerOf(object) === activeLayer && object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
     if (selectedTool === "start") {
-        objects.push({ type: "start", x, y, w: GRID, h: GRID, opacity: 1 });
+        objects.push({ type: "start", x, y, w: GRID, h: GRID, opacity: 1, layer: activeLayer, id: 0 });
     } else {
-        objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
+        objects.push({ type: selectedTool, x, y, w: GRID, h: GRID, opacity: 1, layer: activeLayer, id: 0, collisions: { left: true, right: true, top: true, bottom: true }, ...(selectedTool === "block" ? { hideTouchingOutlines: false } : {}) });
     }
     autosaveDraft();
     return true;
@@ -490,7 +567,7 @@ canvas.addEventListener("pointerup", event => {
             const objectRight = object.x + object.w;
             const objectBottom = object.y + object.h;
             // Select objects whenever their bounds touch or overlap the drag box.
-            if (object.type !== "start" && object.x <= right && objectRight >= left &&
+            if (isVisibleObject(object) && object.type !== "start" && object.x <= right && objectRight >= left &&
                 object.y <= bottom && objectBottom >= top) {
                 selectedObjects.add(object);
             }
@@ -589,7 +666,7 @@ function drawFloor() {
 }
 
 function drawObjects() {
-    for (const object of objects) {
+    for (const object of visibleObjects()) {
         const sx = object.x - cameraX;
         const sy = object.y - cameraY;
         if (sx + object.w < 0 || sx > canvas.width || sy + object.h < 0 || sy > canvas.height) continue;
@@ -609,7 +686,7 @@ function drawObjects() {
             ctx.lineWidth = 1;
             ctx.strokeStyle = accentColor(object, "#a84d00", 0.68);
             const touchingBlock = (side) => objects.find(other => {
-                if (other === object || other.type !== "block") return false;
+                if (other === object || other.type !== "block" || layerOf(other) !== layerOf(object)) return false;
                 const verticalOverlap = object.y < other.y + other.h && object.y + object.h > other.y;
                 const horizontalOverlap = object.x < other.x + other.w && object.x + object.w > other.x;
                 if (side === "left") return Math.abs((other.x + other.w) - object.x) < 0.01 && verticalOverlap;
@@ -758,7 +835,12 @@ function drawEditor() {
     ctx.fillStyle = "#fff4df";
     ctx.font = "13px Arial";
     const rowsUp = Math.round(-cameraY / GRID);
-    ctx.fillText(`EDITING  |  Camera: ${cameraX}px, ${rowsUp} rows up  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
+    const layerLabel = activeLayer === 0 ? "Layer: All" : `Layer: ${activeLayer}`;
+    ctx.fillText(`EDITING  |  ${layerLabel}  |  Camera: ${cameraX}px, ${rowsUp} rows up  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
+    if (activeLayer === 0) {
+        ctx.fillStyle = "#ffd08a";
+        ctx.fillText("Showing every layer. Choose a layer in the Layers tab to place blocks.", 12, 40);
+    }
     ctx.fillStyle = "#ffd08a";
     if (FLOOR_Y + 24 - cameraY < canvas.height) ctx.fillText("FLOOR", 12, FLOOR_Y + 24 - cameraY);
 }
@@ -916,7 +998,7 @@ function getSavedLevels() {
     catch { return []; }
 }
 function autosaveDraft() {
-    const draft = { name: levelName, objects: objects.map(o => ({ ...o })), cameraX, cameraY, saveId: currentSaveId, updatedAt: Date.now() };
+    const draft = { name: levelName, objects: objects.map(o => ({ ...o })), layerCount, cameraX, cameraY, saveId: currentSaveId, updatedAt: Date.now() };
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
     catch (error) { console.warn("Could not autosave draft", error); }
 }
@@ -925,6 +1007,7 @@ function makeLevelExport(level) {
         format: "orange-platformer-level",
         version: 1,
         name: level.name || "Untitled Level",
+        layerCount: Math.max(Number.isInteger(level.layerCount) ? level.layerCount : 1, ...(Array.isArray(level.objects) ? level.objects : []).map(layerOf)),
         objects: (Array.isArray(level.objects) ? level.objects : []).map(object => ({ ...object }))
     };
 }
@@ -959,6 +1042,8 @@ function normalizeImportedObjects(rawObjects) {
             rotation: Number.isFinite(object.rotation) ? ((object.rotation % 360) + 360) % 360 : 0
         };
         if (!HEX_COLOR.test(object.color || "")) delete normalized.color;
+        normalized.layer = Number.isInteger(object.layer) && object.layer >= 1 ? Math.min(object.layer, MAX_LAYERS) : 1;
+        normalized.id = Number.isFinite(object.id) ? object.id : 0;
         if (normalized.type !== "start") {
             normalized.collisions = {
                 left: object.collisions?.left !== false,
@@ -999,6 +1084,7 @@ function saveLevel(name, silent = false) {
         id: entryIndex >= 0 ? saves[entryIndex].id : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
         name: levelName,
         objects: objects.map(o => ({ ...o })),
+        layerCount,
         updatedAt: Date.now()
     };
     if (entryIndex >= 0) saves[entryIndex] = entry;
@@ -1020,7 +1106,7 @@ function saveLevel(name, silent = false) {
 }
 
 exportCurrentButton.addEventListener("click", () => {
-    exportLevel({ name: levelName, objects });
+    exportLevel({ name: levelName, objects, layerCount });
 });
 
 importLevelButton.addEventListener("click", () => importLevelInput.click());
@@ -1048,6 +1134,7 @@ importLevelInput.addEventListener("change", async () => {
         }
         autosaveDraft();
         objects = importedObjects.map(object => ({ ...object }));
+        refreshLayerCount(parsed.layerCount);
         selectedObjects.clear();
         levelName = importedName;
         currentSaveId = entry.id;
@@ -1084,7 +1171,7 @@ saveNameForm.addEventListener("submit", event => {
 
 document.getElementById("newLevelButton").addEventListener("click", () => {
     if (objects.length && !confirm("Start a new empty level? Your current work is kept in the autosave draft.")) return;
-    autosaveDraft(); objects = []; cameraX = 0; cameraY = 0; levelName = "Untitled Level"; currentSaveId = null; selectedObjects.clear(); autosaveDraft(); drawEditor();
+    autosaveDraft(); objects = []; layerCount = 1; activeLayer = 1; renderLayerButtons(); cameraX = 0; cameraY = 0; levelName = "Untitled Level"; currentSaveId = null; selectedObjects.clear(); autosaveDraft(); drawEditor();
 });
 
 document.getElementById("openSavesButton").addEventListener("click", openSaves);
@@ -1112,6 +1199,7 @@ function openSaves() {
                     ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             })) : [];
+            refreshLayerCount(save.layerCount);
             selectedObjects.clear();
             levelName = save.name || "Untitled Level";
             currentSaveId = save.id;
@@ -1178,6 +1266,7 @@ function restoreDraft() {
                     ? { collisions: { left: true, right: true, top: true, bottom: true } }
                     : {})
             }));
+            refreshLayerCount(draft.layerCount);
             selectedObjects.clear();
             levelName = draft.name || "Untitled Level"; currentSaveId = draft.saveId || null; cameraX = Math.max(0, Number(draft.cameraX) || 0); cameraY = clampCameraY(Number(draft.cameraY) || 0);
         }

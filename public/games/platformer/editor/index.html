@@ -21,6 +21,12 @@
     .bar-tab { background: transparent; color: #d9c4a6; padding: 6px 16px; border-radius: 7px 7px 0 0; border-bottom: 3px solid transparent; }
     .bar-tab:hover { background: #24150d; }
     .bar-tab.selected { color: #fff4df; border-bottom-color: #f47c00; }
+    .layer-button { min-width: 48px; padding: 8px 12px; border: 2px solid #68401e; background: #24150d; }
+    .layer-button.selected { border-color: #ffad32; background: #57300f; box-shadow: 0 0 0 2px #f47c00; }
+    #layerButtons { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+    .layer-label { color: #d9c4a6; font-weight: bold; }
+    .id-layer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .id-layer-row label { display: grid; gap: 6px; }
     .bar-panel { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; }
     .tool { min-width: 120px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #68401e; background: #24150d; }
     .tool.selected { border-color: #ffad32; background: #57300f; box-shadow: 0 0 0 2px #f47c00; }
@@ -39,11 +45,11 @@
     .rename-editor { display: flex; gap: 6px; flex: 1; min-width: 150px; }
     #emptySaves { color: #cdb99f; }
     #objectEditModal { display: none; position: fixed; inset: 0; background: #000b; z-index: 20; align-items: center; justify-content: center; padding: 16px; }
-    #objectEditPanel { width: min(360px, 100%); background: #24150d; border: 2px solid #f47c00; border-radius: 12px; padding: 20px; }
+    #objectEditPanel { max-height: 92vh; overflow-y: auto; width: min(360px, 100%); background: #24150d; border: 2px solid #f47c00; border-radius: 12px; padding: 20px; }
     #objectEditPanel h2 { margin: 0 0 16px; color: #ffad32; }
     #objectEditForm { display: grid; gap: 12px; }
     #objectEditForm label { color: #fff4df; font-weight: bold; }
-    #objectRotationInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
+    #objectRotationInput, #objectIdInput, #objectLayerInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
     .opacity-control { display: grid; gap: 7px; color: #fff4df; font-weight: bold; }
     #objectOpacityInput { width: 100%; accent-color: #f47c00; }
     .opacity-value { color: #ffad32; font-weight: normal; }
@@ -74,10 +80,11 @@
 <main id="workspace">
     <canvas id="editorCanvas" width="900" height="480" tabindex="0" aria-label="Level editing grid"></canvas>
 </main>
-<p class="hint">Place blocks, spikes, a green exit door, and a spinning saw (2×2 tiles, deadly like a spike), a single starting position (where you spawn when you press Play) above the two-row floor. Click an existing object to edit its settings and rotation. Hold Ctrl and click blocks, spikes, or doors to multi-select them (selected objects are highlighted blue); release Ctrl and click a selected block to edit them together. Click elsewhere to clear the selection. Hold Shift and drag to paint the selected object across many tiles. The Settings tab at the bottom has a Grid toggle (turn it off to place objects anywhere instead of snapping to tiles; they are centered on the cursor) and an Edit menu toggle (turn it off and clicking an existing object places the selected block instead of opening its settings). Click and drag to scroll in any direction (the mouse wheel scrolls up and down, Shift+wheel scrolls sideways), so levels can go as high as you like. Right-click to erase, or hold Shift and right-drag to erase many tiles. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
+<p class="hint">Place blocks, spikes, a green exit door, and a spinning saw (2×2 tiles, deadly like a spike), a single starting position (where you spawn when you press Play) above the two-row floor. Click an existing object to edit its settings, ID, layer and rotation. Use the Layers tab to overlay blocks: each layer is edited on its own (other layers are hidden), and "All" shows every layer at once (view only, so pick a layer to place blocks). Hold Ctrl and click blocks, spikes, or doors to multi-select them (selected objects are highlighted blue); release Ctrl and click a selected block to edit them together. Click elsewhere to clear the selection. Hold Shift and drag to paint the selected object across many tiles. The Settings tab at the bottom has a Grid toggle (turn it off to place objects anywhere instead of snapping to tiles; they are centered on the cursor) and an Edit menu toggle (turn it off and clicking an existing object places the selected block instead of opening its settings). Click and drag to scroll in any direction (the mouse wheel scrolls up and down, Shift+wheel scrolls sideways), so levels can go as high as you like. Right-click to erase, or hold Shift and right-drag to erase many tiles. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
 <div id="bottomBar">
     <div id="barTabs">
         <button class="bar-tab selected" id="blocksTab">Blocks</button>
+        <button class="bar-tab" id="layersTab">Layers</button>
         <button class="bar-tab" id="settingsTab">Settings</button>
     </div>
     <div class="bar-panel" id="blocksPanel">
@@ -86,6 +93,11 @@
     <button class="tool" data-tool="door" id="doorTool"><span class="door-swatch"></span> Green Door</button>
     <button class="tool" data-tool="start" id="startTool"><span class="start-swatch"></span> Start Position</button>
     <button class="tool" data-tool="saw" id="sawTool"><span class="saw-swatch"></span> Saw</button>
+    </div>
+    <div class="bar-panel" id="layersPanel" style="display:none;">
+        <span class="layer-label">Layer:</span>
+        <div id="layerButtons"></div>
+        <button class="tool" id="addLayerButton" title="Add a new layer on top">＋ Add layer</button>
     </div>
     <div class="bar-panel" id="settingsPanel" style="display:none;">
         <button class="tool selected" id="gridToggleButton" title="Snap objects to tiles">▦ Grid: On</button>
@@ -113,6 +125,14 @@
     <div id="objectEditPanel">
         <h2 id="objectEditTitle">Edit Block</h2>
         <form id="objectEditForm">
+            <div class="id-layer-row">
+                <label for="objectIdInput">ID
+                    <input id="objectIdInput" type="number" step="any" value="0" required>
+                </label>
+                <label for="objectLayerInput">Layer
+                    <input id="objectLayerInput" type="number" min="1" max="30" step="1" value="1" required>
+                </label>
+            </div>
             <label id="objectRotationLabel" for="objectRotationInput">Rotation (degrees)</label>
             <input id="objectRotationInput" type="number" min="0" max="359" step="1" value="0" required>
             <label class="opacity-control" id="objectOpacityControl" for="objectOpacityInput">
