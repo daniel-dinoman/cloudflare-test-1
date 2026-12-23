@@ -290,18 +290,38 @@ function paintCell(cellX, cellY) {
     }
     addObjectAt(cellX, cellY);
 }
-function paintTo(event) {
+// Calls action(x, y) for every tile between the last tile and the one under the cursor, so fast drags leave no gaps.
+function walkCells(event, lastCell, action) {
     const point = screenToWorld(event);
     const cell = { x: Math.floor(point.x / GRID), y: Math.floor(point.y / GRID) };
-    const from = lastPaintCell || cell;
-    // Step through every tile between the last and current position so fast drags leave no gaps.
+    const from = lastCell || cell;
     const steps = Math.max(Math.abs(cell.x - from.x), Math.abs(cell.y - from.y));
-    for (let i = lastPaintCell ? 1 : 0; i <= steps; i++) {
+    for (let i = lastCell ? 1 : 0; i <= steps; i++) {
         const t = steps ? i / steps : 0;
-        paintCell(Math.round(from.x + (cell.x - from.x) * t) * GRID, Math.round(from.y + (cell.y - from.y) * t) * GRID);
+        action(Math.round(from.x + (cell.x - from.x) * t) * GRID, Math.round(from.y + (cell.y - from.y) * t) * GRID);
     }
-    lastPaintCell = cell;
+    return cell;
 }
+function paintTo(event) {
+    lastPaintCell = walkCells(event, lastPaintCell, paintCell);
+}
+
+// Shift+right-drag erases every tile the cursor passes over (erasing any tile of a saw removes the whole saw).
+let isErasing = false;
+let lastEraseCell = null;
+function eraseCell(x, y) {
+    const erased = objectAtCell(x, y);
+    if (!erased) return;
+    objects = objects.filter(object => object !== erased);
+    selectedObjects.delete(erased);
+    autosaveDraft();
+}
+canvas.addEventListener("pointerdown", event => {
+    if (playMode || event.button !== 2) return;
+    isErasing = true; lastEraseCell = null;
+    canvas.setPointerCapture(event.pointerId);
+    if (event.shiftKey) { lastEraseCell = walkCells(event, null, eraseCell); draw(); }
+});
 
 canvas.addEventListener("dragstart", event => event.preventDefault());
 canvas.addEventListener("pointerdown", event => {
@@ -318,6 +338,10 @@ canvas.addEventListener("pointerdown", event => {
     didDrag = false;
 });
 canvas.addEventListener("pointermove", event => {
+    if (isErasing && !playMode) {
+        if (event.shiftKey && (event.buttons & 2)) { lastEraseCell = walkCells(event, lastEraseCell, eraseCell); draw(); }
+        return;
+    }
     if (!pointerStart || playMode) return;
     const point = canvasPointFromEvent(event);
     const dx = event.clientX - pointerStart.clientX;
@@ -356,6 +380,7 @@ canvas.addEventListener("pointermove", event => {
     draw();
 });
 canvas.addEventListener("pointerup", event => {
+    if (event.button === 2) { isErasing = false; lastEraseCell = null; }
     if (!pointerStart || playMode) return;
 
     if (didDrag && isCtrlSelecting && selectionRect) {
@@ -404,6 +429,7 @@ canvas.addEventListener("pointerup", event => {
     draw();
 });
 canvas.addEventListener("pointercancel", () => {
+    isErasing = false; lastEraseCell = null;
     isPainting = false; lastPaintCell = null;
     pointerStart = null;
     didDrag = false;
@@ -439,11 +465,7 @@ canvas.addEventListener("contextmenu", event => {
     const point = screenToWorld(event);
     const x = Math.floor(point.x / GRID) * GRID;
     const y = Math.floor(point.y / GRID) * GRID;
-    const before = objects.length;
-    const erased = objectAtCell(x, y); // Erasing any tile of a saw removes the whole saw.
-    objects = objects.filter(object => object !== erased);
-    for (const object of [...selectedObjects]) if (!objects.includes(object)) selectedObjects.delete(object);
-    if (objects.length !== before) autosaveDraft();
+    eraseCell(x, y); // Erasing any tile of a saw removes the whole saw.
     draw();
 });
 
