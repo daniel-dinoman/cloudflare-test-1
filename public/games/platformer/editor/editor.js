@@ -7,12 +7,16 @@ const MAX_HEIGHT = GRID * 100;
 const STORAGE_KEY = "orangePlatformerEditorSaves_v1";
 const DRAFT_KEY = "orangePlatformerEditorDraft_v1";
 const GRID_KEY = "orangePlatformerEditorGrid_v1";
+const EDIT_MENU_KEY = "orangePlatformerEditorEditMenu_v1";
 
 let selectedTool = "block";
 let cameraX = 0;
 // When the grid is off, objects are placed exactly where you click (centered on the cursor) instead of snapping to tiles.
 let gridEnabled = true;
 try { gridEnabled = localStorage.getItem(GRID_KEY) !== "off"; } catch (error) { /* keep the default */ }
+// When the edit menu is off, clicking an existing object places the selected block instead of opening its settings.
+let editMenuEnabled = true;
+try { editMenuEnabled = localStorage.getItem(EDIT_MENU_KEY) !== "off"; } catch (error) { /* keep the default */ }
 let cameraY = 0; // 0 = floor view; negative = scrolled up
 let objects = [];
 let levelName = "Untitled Level";
@@ -230,6 +234,36 @@ gridToggleButton.addEventListener("click", () => {
     draw();
 });
 updateGridButton();
+
+const editMenuToggleButton = document.getElementById("editMenuToggleButton");
+function updateEditMenuButton() {
+    editMenuToggleButton.textContent = editMenuEnabled ? "✎ Edit menu: On" : "✎ Edit menu: Off";
+    editMenuToggleButton.classList.toggle("selected", editMenuEnabled);
+    editMenuToggleButton.title = editMenuEnabled
+        ? "Clicking an object opens its settings"
+        : "Clicking an object places the selected block instead of opening its settings";
+}
+editMenuToggleButton.addEventListener("click", () => {
+    editMenuEnabled = !editMenuEnabled;
+    try { localStorage.setItem(EDIT_MENU_KEY, editMenuEnabled ? "on" : "off"); } catch (error) { /* setting just won't persist */ }
+    updateEditMenuButton();
+});
+updateEditMenuButton();
+
+// Bottom bar sections: Blocks (the placeable objects) and Settings.
+const barTabs = [
+    { tab: document.getElementById("blocksTab"), panel: document.getElementById("blocksPanel") },
+    { tab: document.getElementById("settingsTab"), panel: document.getElementById("settingsPanel") }
+];
+for (const section of barTabs) {
+    section.tab.addEventListener("click", () => {
+        for (const other of barTabs) {
+            const active = other === section;
+            other.panel.style.display = active ? "flex" : "none";
+            other.tab.classList.toggle("selected", active);
+        }
+    });
+}
 
 // Highest the camera may scroll: at least MAX_HEIGHT, or higher if the level already reaches above that.
 function minCameraY() {
@@ -470,14 +504,15 @@ canvas.addEventListener("pointerup", event => {
             if (selectedObjects.has(existingObject)) selectedObjects.delete(existingObject);
             else selectedObjects.add(existingObject);
             closeObjectEditor();
-        } else if (!event.ctrlKey && existingObject && selectedObjects.has(existingObject)) {
+        } else if (editMenuEnabled && !event.ctrlKey && existingObject && selectedObjects.has(existingObject)) {
             const group = [...selectedObjects].filter(object => objects.includes(object));
             openObjectEditor(group.length ? group : existingObject);
         } else {
             const hadSelection = selectedObjects.size > 0;
             selectedObjects.clear();
             closeObjectEditor();
-            if (existingObject) openObjectEditor(existingObject);
+            // With the edit menu off, an existing object is treated like empty space: the selected block is placed.
+            if (existingObject && editMenuEnabled) openObjectEditor(existingObject);
             else if (!hadSelection) addObjectAt(point.x, point.y);
         }
     }
