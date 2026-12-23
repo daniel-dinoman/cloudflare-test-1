@@ -278,6 +278,31 @@ function canvasPointFromEvent(event) {
     };
 }
 
+// Shift+drag paints the selected tool onto every empty tile the cursor passes over.
+let isPainting = false;
+let lastPaintCell = null;
+let paintedStart = false;
+function paintCell(cellX, cellY) {
+    if (objectAtCell(cellX, cellY)) return; // Painting never replaces or edits existing objects.
+    if (selectedTool === "start") {
+        if (paintedStart) return; // Only one starting position exists, so a drag places just one.
+        paintedStart = true;
+    }
+    addObjectAt(cellX, cellY);
+}
+function paintTo(event) {
+    const point = screenToWorld(event);
+    const cell = { x: Math.floor(point.x / GRID), y: Math.floor(point.y / GRID) };
+    const from = lastPaintCell || cell;
+    // Step through every tile between the last and current position so fast drags leave no gaps.
+    const steps = Math.max(Math.abs(cell.x - from.x), Math.abs(cell.y - from.y));
+    for (let i = lastPaintCell ? 1 : 0; i <= steps; i++) {
+        const t = steps ? i / steps : 0;
+        paintCell(Math.round(from.x + (cell.x - from.x) * t) * GRID, Math.round(from.y + (cell.y - from.y) * t) * GRID);
+    }
+    lastPaintCell = cell;
+}
+
 canvas.addEventListener("dragstart", event => event.preventDefault());
 canvas.addEventListener("pointerdown", event => {
     if (playMode || event.button !== 0) return;
@@ -300,10 +325,22 @@ canvas.addEventListener("pointermove", event => {
 
     // Ctrl may be pressed either just before or during the drag.
     if (event.ctrlKey || ctrlKeyDown) isCtrlSelecting = true;
-    if (!didDrag && Math.hypot(dx, dy) > 4) didDrag = true;
+    if (!didDrag && Math.hypot(dx, dy) > 4) {
+        didDrag = true;
+        if (!isCtrlSelecting && event.shiftKey) {
+            // Start painting from the tile where the drag began.
+            isPainting = true; lastPaintCell = null; paintedStart = false;
+            selectedObjects.clear();
+            closeObjectEditor();
+            const startPoint = { clientX: pointerStart.clientX, clientY: pointerStart.clientY };
+            paintTo(startPoint);
+        }
+    }
     if (!didDrag) return;
 
-    if (isCtrlSelecting) {
+    if (isPainting) {
+        if (event.shiftKey) paintTo(event);
+    } else if (isCtrlSelecting) {
         selectionRect = {
             x: Math.min(pointerStart.x, point.x),
             y: Math.min(pointerStart.y, point.y),
@@ -360,12 +397,14 @@ canvas.addEventListener("pointerup", event => {
     }
 
     pointerStart = null;
+    isPainting = false; lastPaintCell = null;
     didDrag = false;
     isCtrlSelecting = false;
     selectionRect = null;
     draw();
 });
 canvas.addEventListener("pointercancel", () => {
+    isPainting = false; lastPaintCell = null;
     pointerStart = null;
     didDrag = false;
     isCtrlSelecting = false;
