@@ -33,6 +33,9 @@
     .tool.selected { border-color: #ffad32; background: #57300f; box-shadow: 0 0 0 2px #f47c00; }
     .swatch { width: 18px; height: 18px; display: inline-block; background: #f47c00; border-radius: 3px; }
     .start-swatch { width: 18px; height: 18px; display: inline-block; background: #f47c00; border: 2px solid #a84d00; border-radius: 50%; }
+    .teleport-swatch { width: 18px; height: 18px; display: inline-block; box-sizing: border-box; border: 2px solid #9b5cff; background:
+        radial-gradient(circle at 0 0, #9b5cff 3.5px, transparent 4px), radial-gradient(circle at 100% 0, #9b5cff 3.5px, transparent 4px),
+        radial-gradient(circle at 0 100%, #9b5cff 3.5px, transparent 4px), radial-gradient(circle at 100% 100%, #9b5cff 3.5px, transparent 4px), rgba(155, 92, 255, 0.28); }
     .saw-swatch { width: 18px; height: 18px; display: inline-block; border-radius: 50%; background: radial-gradient(circle, #6b7078 0 3px, #c9ced6 4px 6px, #ff4545 7px 8px, #c9ced6 9px); }
     .spike-swatch { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 18px solid #ff4545; }
     #saveModal { display: none; position: fixed; inset: 0; background: #000b; z-index: 10; align-items: center; justify-content: center; padding: 16px; }
@@ -50,7 +53,7 @@
     #objectEditPanel h2 { margin: 0 0 16px; color: #ffad32; }
     #objectEditForm { display: grid; gap: 12px; }
     #objectEditForm label { color: #fff4df; font-weight: bold; }
-    #objectRotationInput, #objectIdInput, #objectLayerInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
+    #objectRotationInput, #objectIdInput, #objectLayerInput, #objectTargetIdInput { width: 100%; padding: 11px; border: 1px solid #a96526; border-radius: 7px; background: #17120d; color: #fff4df; font: inherit; }
     .opacity-control { display: grid; gap: 7px; color: #fff4df; font-weight: bold; }
     #objectOpacityInput { width: 100%; accent-color: #f47c00; }
     .opacity-value { color: #ffad32; font-weight: normal; }
@@ -81,7 +84,7 @@
 <main id="workspace">
     <canvas id="editorCanvas" width="900" height="480" tabindex="0" aria-label="Level editing grid"></canvas>
 </main>
-<p class="hint">Place blocks, spikes, a green exit door, and a spinning saw (2×2 tiles, deadly like a spike), a single starting position (where you spawn when you press Play) above the two-row floor. Click an existing object to edit its settings, ID, layer and rotation. Use the Layers tab to overlay blocks: each layer is edited on its own (the other layers are faded; in Settings you can set them to fully visible, transparent or invisible), and "All" shows every layer at once (view only, so pick a layer to place blocks). Hold Ctrl and click blocks, spikes, or doors to multi-select them (selected objects are highlighted blue); release Ctrl and click a selected block to edit them together. Click elsewhere to clear the selection. Hold Shift and drag to paint the selected object across many tiles. The Settings tab at the bottom has a Grid toggle (turn it off to place objects anywhere instead of snapping to tiles; they are centered on the cursor) and an Edit menu toggle (turn it off and clicking an existing object places the selected block instead of opening its settings). Click and drag to scroll in any direction (the mouse wheel scrolls up and down, Shift+wheel scrolls sideways), so levels can go as high as you like. Right-click to erase, or hold Shift and right-drag to erase many tiles. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
+<p class="hint">Place blocks, spikes, a green exit door, and a spinning saw (2×2 tiles, deadly like a spike), a single starting position (where you spawn when you press Play) above the two-row floor. Click an existing object to edit its settings, ID, layer and rotation. Teleport triggers are editor-only zones: drag a corner square to resize one, and set its Target ID to the ID of the teleporter it should send the player to (each new teleporter gets the next free number as its ID). Use the Layers tab to overlay blocks: each layer is edited on its own (the other layers are faded; in Settings you can set them to fully visible, transparent or invisible), and "All" shows every layer at once (view only, so pick a layer to place blocks). Hold Ctrl and click blocks, spikes, or doors to multi-select them (selected objects are highlighted blue); release Ctrl and click a selected block to edit them together. Click elsewhere to clear the selection. Hold Shift and drag to paint the selected object across many tiles. The Settings tab at the bottom has a Grid toggle (turn it off to place objects anywhere instead of snapping to tiles; they are centered on the cursor) and an Edit menu toggle (turn it off and clicking an existing object places the selected block instead of opening its settings). Click and drag to scroll in any direction (the mouse wheel scrolls up and down, Shift+wheel scrolls sideways), so levels can go as high as you like. Right-click to erase, or hold Shift and right-drag to erase many tiles. Press Play to test your level; use A/D or arrows and Space/W/Up to move and jump.</p>
 <div id="bottomBar">
     <div id="barTabs">
         <button class="bar-tab selected" id="blocksTab">Blocks</button>
@@ -94,6 +97,7 @@
     <button class="tool" data-tool="door" id="doorTool"><span class="door-swatch"></span> Green Door</button>
     <button class="tool" data-tool="start" id="startTool"><span class="start-swatch"></span> Start Position</button>
     <button class="tool" data-tool="saw" id="sawTool"><span class="saw-swatch"></span> Saw</button>
+        <button class="tool" data-tool="teleport" id="teleportTool"><span class="teleport-swatch"></span> Teleport</button>
     </div>
     <div class="bar-panel" id="layersPanel" style="display:none;">
         <span class="layer-label">Layer:</span>
@@ -138,6 +142,11 @@
                 </label>
                 <label for="objectLayerInput">Layer
                     <input id="objectLayerInput" type="number" min="1" max="30" step="1" value="1" required>
+                </label>
+            </div>
+            <div class="id-layer-row" id="objectTargetIdRow" style="display:none; grid-template-columns: 1fr;">
+                <label for="objectTargetIdInput">Target ID (teleports to the teleporter with this ID)
+                    <input id="objectTargetIdInput" type="number" step="any" value="0">
                 </label>
             </div>
             <label id="objectRotationLabel" for="objectRotationInput">Rotation (degrees)</label>

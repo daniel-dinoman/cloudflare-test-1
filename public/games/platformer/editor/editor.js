@@ -65,6 +65,7 @@ const spikeTool = document.getElementById("spikeTool");
 const doorTool = document.getElementById("doorTool");
 const startTool = document.getElementById("startTool");
 const sawTool = document.getElementById("sawTool");
+const teleportTool = document.getElementById("teleportTool");
 let sawSpin = 0; // current blade angle, advanced every animation frame
 const SAW_SIZE = GRID * 2; // a saw covers 2x2 tiles
 const saveModal = document.getElementById("saveModal");
@@ -95,7 +96,7 @@ const collisionInputs = {
 };
 
 // Each object type has a base color; an object only stores `color` when it was changed.
-const DEFAULT_COLORS = { block: "#f47c00", spike: "#ff4545", door: "#55dd55", start: "#f47c00", saw: "#c9ced6" };
+const DEFAULT_COLORS = { block: "#f47c00", spike: "#ff4545", door: "#55dd55", start: "#f47c00", saw: "#c9ced6", teleport: "#9b5cff" };
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 function objectColor(object) {
     return HEX_COLOR.test(object.color || "") ? object.color.toLowerCase() : DEFAULT_COLORS[object.type];
@@ -112,6 +113,8 @@ function accentColor(object, original, factor) {
 const objectColorInput = document.getElementById("objectColorInput");
 const objectIdInput = document.getElementById("objectIdInput");
 const objectLayerInput = document.getElementById("objectLayerInput");
+const objectTargetIdRow = document.getElementById("objectTargetIdRow");
+const objectTargetIdInput = document.getElementById("objectTargetIdInput");
 let editingOriginalColors = null;
 
 const objectRotationLabel = document.getElementById("objectRotationLabel");
@@ -119,7 +122,7 @@ const objectOpacityControl = document.getElementById("objectOpacityControl");
 const objectEnabledToggle = document.getElementById("objectEnabledToggle");
 const objectEnabledInput = document.getElementById("objectEnabledInput");
 // Objects that do something when touched (or, for the start, when playing) can be switched off.
-const hasFunction = object => object.type === "spike" || object.type === "door" || object.type === "start" || object.type === "saw";
+const hasFunction = object => object.type === "spike" || object.type === "door" || object.type === "start" || object.type === "saw" || object.type === "teleport";
 
 function openObjectEditor(targetObjects) {
     const targets = Array.isArray(targetObjects) ? targetObjects : [targetObjects];
@@ -131,10 +134,13 @@ function openObjectEditor(targetObjects) {
     objectIdInput.value = String(Number.isFinite(targets[0].id) ? targets[0].id : 0);
     objectLayerInput.value = String(layerOf(targets[0]));
     objectLayerInput.max = String(MAX_LAYERS);
+    const teleporters = targets.filter(object => object.type === "teleport");
+    objectTargetIdRow.style.display = teleporters.length ? "grid" : "none";
+    objectTargetIdInput.value = String(teleporters.length && Number.isFinite(teleporters[0].targetId) ? teleporters[0].targetId : 0);
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
         ? `Edit ${targets.length} Selected ${allBlocks ? "Blocks" : "Objects"}`
-        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : targets[0].type === "saw" ? "Saw" : targets[0].type === "start" ? "Starting Position" : "Green Door"}`;
+        : `Edit ${targets[0].type === "block" ? "Orange Block" : targets[0].type === "spike" ? "Spike" : targets[0].type === "saw" ? "Saw" : targets[0].type === "teleport" ? "Teleport Trigger" : targets[0].type === "start" ? "Starting Position" : "Green Door"}`;
     objectRotationInput.value = String(Number(targets[0].rotation) || 0);
     const opacityPercent = Math.round((1 - (Number.isFinite(targets[0].opacity) ? targets[0].opacity : 1)) * 100);
     objectOpacityInput.value = String(opacityPercent);
@@ -142,9 +148,11 @@ function openObjectEditor(targetObjects) {
     objectRotationInput.disabled = false;
     // The starting position only has the Enabled property; everything else is hidden for it.
     const onlyStart = targets.every(object => object.type === "start");
-    objectRotationLabel.style.display = onlyStart ? "none" : "";
-    objectRotationInput.style.display = onlyStart ? "none" : "";
-    objectOpacityControl.style.display = onlyStart ? "none" : "";
+    // Start positions and teleport triggers are not drawn in play, so rotation and transparency would do nothing.
+    const noLookSettings = targets.every(object => object.type === "start" || object.type === "teleport");
+    objectRotationLabel.style.display = noLookSettings ? "none" : "";
+    objectRotationInput.style.display = noLookSettings ? "none" : "";
+    objectOpacityControl.style.display = noLookSettings ? "none" : "";
     const functional = targets.filter(hasFunction);
     objectEnabledToggle.style.display = functional.length ? "flex" : "none";
     objectEnabledInput.checked = functional.every(object => object.enabled !== false);
@@ -155,15 +163,15 @@ function openObjectEditor(targetObjects) {
         ? "Sides: blocks are solid, spikes and saws are deadly, and doors work only from checked sides. Uncheck a side to turn that off."
         : kind === "spike" || kind === "saw"
         ? `Deadly from these sides. Uncheck a side and walking into the ${kind} from there is harmless.`
-        : kind === "door"
-            ? "Works from these sides. Uncheck a side and walking into the door from there does nothing."
+        : kind === "door" || kind === "teleport"
+            ? `Works from these sides. Uncheck a side and walking into the ${kind === "door" ? "door" : "teleporter"} from there does nothing.`
             : "Solid on these sides. Uncheck a side to pass through it from there.";
     objectHideOutlinesInput.checked = targets.every(object => object.hideTouchingOutlines === true);
     for (const side of Object.keys(collisionInputs)) {
         collisionInputs[side].checked = targets.every(object => !object.collisions || object.collisions[side] !== false);
     }
     objectEditModal.style.display = "flex";
-    if (onlyStart) objectEnabledInput.focus();
+    if (noLookSettings) objectEnabledInput.focus();
     else { objectRotationInput.focus(); objectRotationInput.select(); }
 }
 
@@ -194,6 +202,7 @@ objectOpacityInput.addEventListener("input", () => {
 objectRotationInput.addEventListener("input", () => dirtyFields.add("rotation"));
 objectIdInput.addEventListener("input", () => dirtyFields.add("id"));
 objectLayerInput.addEventListener("input", () => dirtyFields.add("layer"));
+objectTargetIdInput.addEventListener("input", () => dirtyFields.add("targetId"));
 objectHideOutlinesInput.addEventListener("change", () => dirtyFields.add("outlines"));
 objectEnabledInput.addEventListener("change", () => dirtyFields.add("enabled"));
 // The color previews live on every selected object; Cancel puts the old colors back.
@@ -226,6 +235,11 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
         objectIdInput.focus();
         return;
     }
+    const targetIdValue = Number(objectTargetIdInput.value);
+    if (dirtyFields.has("targetId") && (objectTargetIdInput.value.trim() === "" || !Number.isFinite(targetIdValue))) {
+        objectTargetIdInput.focus();
+        return;
+    }
     const layerValue = Number(objectLayerInput.value);
     if (dirtyFields.has("layer") && !(Number.isInteger(layerValue) && layerValue >= 1 && layerValue <= MAX_LAYERS)) {
         objectLayerInput.focus();
@@ -236,11 +250,12 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
     for (const object of targets) {
         if (dirtyFields.has("id")) object.id = idValue;
         if (dirtyFields.has("layer")) object.layer = layerValue;
+        if (dirtyFields.has("targetId") && object.type === "teleport") object.targetId = targetIdValue;
         // A color matching the base color is stored as "no custom color".
         if (object.color !== undefined && objectColor(object) === DEFAULT_COLORS[object.type]) delete object.color;
         if (dirtyFields.has("enabled") && hasFunction(object)) object.enabled = objectEnabledInput.checked;
         if (object.type === "start") continue; // Nothing else to apply to the starting position.
-        if (dirtyFields.has("rotation")) object.rotation = rotation;
+        if (dirtyFields.has("rotation") && object.type !== "teleport") object.rotation = rotation;
         if (object.type === "block" && dirtyFields.has("outlines")) object.hideTouchingOutlines = objectHideOutlinesInput.checked;
         object.collisions = { left: true, right: true, top: true, bottom: true, ...(object.collisions || {}) };
         for (const side of Object.keys(collisionInputs)) {
@@ -265,12 +280,14 @@ function setTool(tool) {
     doorTool.classList.toggle("selected", tool === "door");
     startTool.classList.toggle("selected", tool === "start");
     sawTool.classList.toggle("selected", tool === "saw");
+    teleportTool.classList.toggle("selected", tool === "teleport");
 }
 blockTool.addEventListener("click", () => setTool("block"));
 spikeTool.addEventListener("click", () => setTool("spike"));
 doorTool.addEventListener("click", () => setTool("door"));
 startTool.addEventListener("click", () => setTool("start"));
 sawTool.addEventListener("click", () => setTool("saw"));
+teleportTool.addEventListener("click", () => setTool("teleport"));
 const gridToggleButton = document.getElementById("gridToggleButton");
 function updateGridButton() {
     gridToggleButton.textContent = gridEnabled ? "▦ Grid: On" : "▢ Grid: Off";
@@ -387,21 +404,29 @@ function screenToWorld(event) {
     };
 }
 
-// Finds the top-most visible object covering a world position (a saw covers a 2x2 area).
+// A teleport trigger can be large, so only its border band is clickable: the inside stays free for placing other blocks.
+const TELEPORT_BAND = 10;
+function inTeleportBand(object, px, py) {
+    if (Math.min(object.w, object.h) <= TELEPORT_BAND * 3) return true;
+    return !(px > object.x + TELEPORT_BAND && px < object.x + object.w - TELEPORT_BAND && py > object.y + TELEPORT_BAND && py < object.y + object.h - TELEPORT_BAND);
+}
+// Finds the top-most editable object covering a world position (a saw covers a 2x2 area).
 function objectAtPoint(px, py) {
+    const rank = object => layerOf(object) * 2 + (object.type === "teleport" ? 0 : 1); // triggers sit below other blocks
     let found = null;
     for (const object of objects) {
         if (!isEditableObject(object)) continue;
-        if (px >= object.x && px < object.x + object.w && py >= object.y && py < object.y + object.h) {
-            if (!found || layerOf(object) >= layerOf(found)) found = object;
-        }
+        if (!(px >= object.x && px < object.x + object.w && py >= object.y && py < object.y + object.h)) continue;
+        if (object.type === "teleport" && !inTeleportBand(object, px, py)) continue;
+        if (!found || rank(object) >= rank(found)) found = object;
     }
     return found;
 }
 const rectsTouchArea = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 // Only objects on the active layer count: other layers can be overlaid freely.
 function overlapsAny(x, y, w, h) {
-    return objects.some(object => layerOf(object) === activeLayer && rectsTouchArea(object, { x, y, w, h }));
+    // Teleport triggers are invisible zones in play, so they never block placing something inside them.
+    return objects.some(object => object.type !== "teleport" && layerOf(object) === activeLayer && rectsTouchArea(object, { x, y, w, h }));
 }
 const toolSize = tool => tool === "saw" ? SAW_SIZE : GRID;
 
@@ -438,9 +463,16 @@ function addObjectAt(worldX, worldY, skipOverlap = false) {
         autosaveDraft();
         return true;
     }
+    if (selectedTool === "teleport") {
+        // A new teleporter's ID is the number of teleporters in the level plus one.
+        const number = objects.filter(object => object.type === "teleport").length + 1;
+        objects.push({ type: "teleport", x, y, w: GRID, h: GRID, opacity: 1, layer: activeLayer, id: number, targetId: 0, collisions: { left: true, right: true, top: true, bottom: true } });
+        autosaveDraft();
+        return true;
+    }
     // A level has exactly one starting position, so placing a new one removes any other.
-    // On the grid, placing on a tile that already holds an object replaces it.
-    objects = objects.filter(object => !(gridEnabled && layerOf(object) === activeLayer && object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
+    // On the grid, placing on a tile that already holds an object replaces it (teleport triggers are never replaced).
+    objects = objects.filter(object => !(gridEnabled && object.type !== "teleport" && layerOf(object) === activeLayer && object.x === x && object.y === y) && !(selectedTool === "start" && object.type === "start"));
     if (selectedTool === "start") {
         objects.push({ type: "start", x, y, w: GRID, h: GRID, opacity: 1, layer: activeLayer, id: 0 });
     } else {
@@ -531,11 +563,53 @@ canvas.addEventListener("pointerdown", event => {
 });
 
 canvas.addEventListener("dragstart", event => event.preventDefault());
+// Teleport triggers show a square at each corner; dragging one resizes the trigger.
+const TELEPORT_HANDLE = 10;
+const MIN_TELEPORT_SIZE = 16; // smallest size when the grid is off (on the grid the minimum is one tile)
+let resizeDrag = null;
+function findTeleportHandle(point) {
+    const reach = TELEPORT_HANDLE * 0.8;
+    for (let i = objects.length - 1; i >= 0; i--) {
+        const object = objects[i];
+        if (object.type !== "teleport" || !isEditableObject(object)) continue;
+        const corners = [
+            { x: object.x, y: object.y, anchor: { x: object.x + object.w, y: object.y + object.h } },
+            { x: object.x + object.w, y: object.y, anchor: { x: object.x, y: object.y + object.h } },
+            { x: object.x, y: object.y + object.h, anchor: { x: object.x + object.w, y: object.y } },
+            { x: object.x + object.w, y: object.y + object.h, anchor: { x: object.x, y: object.y } }
+        ];
+        for (const corner of corners) {
+            if (Math.abs(point.x - corner.x) <= reach && Math.abs(point.y - corner.y) <= reach) return { object, anchor: corner.anchor };
+        }
+    }
+    return null;
+}
+function resizeTeleportTo(event) {
+    const { object, anchor } = resizeDrag;
+    const point = screenToWorld(event);
+    const snap = value => gridEnabled ? Math.round(value / GRID) * GRID : Math.round(value);
+    const min = gridEnabled ? GRID : MIN_TELEPORT_SIZE;
+    let mx = Math.max(0, snap(point.x));
+    let my = Math.max(-MAX_HEIGHT, Math.min(FLOOR_Y, snap(point.y)));
+    if (Math.abs(mx - anchor.x) < min) mx = anchor.x + (mx >= anchor.x ? min : -min);
+    if (Math.abs(my - anchor.y) < min) my = anchor.y + (my >= anchor.y ? min : -min);
+    if (mx < 0) mx = anchor.x + min;
+    if (my > FLOOR_Y) my = anchor.y - min;
+    if (my < -MAX_HEIGHT) my = anchor.y + min;
+    object.x = Math.min(anchor.x, mx); object.w = Math.abs(mx - anchor.x);
+    object.y = Math.min(anchor.y, my); object.h = Math.abs(my - anchor.y);
+    draw();
+}
+
 canvas.addEventListener("pointerdown", event => {
     if (playMode || event.button !== 0) return;
     event.preventDefault();
     canvas.focus();
     canvas.setPointerCapture(event.pointerId);
+    if (!(event.ctrlKey || ctrlKeyDown || event.shiftKey)) {
+        const handle = findTeleportHandle(screenToWorld(event));
+        if (handle) { resizeDrag = handle; return; }
+    }
     const point = canvasPointFromEvent(event);
     pointerStart = { x: point.x, y: point.y, clientX: event.clientX, clientY: event.clientY };
     dragCameraStart = cameraX;
@@ -545,6 +619,7 @@ canvas.addEventListener("pointerdown", event => {
     didDrag = false;
 });
 canvas.addEventListener("pointermove", event => {
+    if (resizeDrag && !playMode) { resizeTeleportTo(event); return; }
     if (isErasing && !playMode) {
         if (event.shiftKey && (event.buttons & 2)) { lastEraseCell = walkPoints(event, lastEraseCell, eraseAtPoint); draw(); }
         return;
@@ -588,6 +663,7 @@ canvas.addEventListener("pointermove", event => {
     draw();
 });
 canvas.addEventListener("pointerup", event => {
+    if (resizeDrag) { resizeDrag = null; autosaveDraft(); draw(); return; }
     if (event.button === 2) { isErasing = false; lastEraseCell = null; }
     if (!pointerStart || playMode) return;
 
@@ -636,6 +712,7 @@ canvas.addEventListener("pointerup", event => {
     draw();
 });
 canvas.addEventListener("pointercancel", () => {
+    resizeDrag = null;
     isErasing = false; lastEraseCell = null;
     isPainting = false; lastPaintCell = null;
     pointerStart = null;
@@ -757,6 +834,25 @@ function drawObjects() {
             ctx.fillRect(left + 8, top + 5, object.w - 16, object.h - 8);
             ctx.fillStyle = accentColor(object, "#174d25", 0.34);
             ctx.beginPath(); ctx.arc(object.w / 2 - 13, 0, 2, 0, Math.PI * 2); ctx.fill();
+        } else if (object.type === "teleport") {
+            // Editor-only trigger zone: a tinted square with a handle square on each corner. Invisible while playing.
+            if (!playMode) {
+                const color = objectColor(object), edge = accentColor(object, "#4b2a85", 0.45);
+                const base = ctx.globalAlpha;
+                ctx.globalAlpha = base * 0.22; ctx.fillStyle = color; ctx.fillRect(left, top, object.w, object.h);
+                ctx.globalAlpha = base;
+                ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.strokeRect(left + 1, top + 1, object.w - 2, object.h - 2);
+                if (object.w >= 44 && object.h >= 34) {
+                    ctx.fillStyle = "#fff4df"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                    const target = Number.isFinite(object.targetId) ? object.targetId : 0;
+                    ctx.fillText(`ID ${Number.isFinite(object.id) ? object.id : 0}`, 0, -7);
+                    ctx.fillText(`\u2192 ${target}`, 0, 8);
+                }
+                for (const [hx, hy] of [[left, top], [left + object.w, top], [left, top + object.h], [left + object.w, top + object.h]]) {
+                    ctx.fillStyle = color; ctx.fillRect(hx - TELEPORT_HANDLE / 2, hy - TELEPORT_HANDLE / 2, TELEPORT_HANDLE, TELEPORT_HANDLE);
+                    ctx.lineWidth = 2; ctx.strokeStyle = edge; ctx.strokeRect(hx - TELEPORT_HANDLE / 2, hy - TELEPORT_HANDLE / 2, TELEPORT_HANDLE, TELEPORT_HANDLE);
+                }
+            }
         } else if (object.type === "start") {
             // Editor-only marker: it disappears while playtesting.
             if (!playMode) {
@@ -988,7 +1084,8 @@ function updatePlay(dt) {
     const prevRect = { x: oldX, y: oldY, w: player.w, h: player.h };
     for (const object of objects) {
         const isSaw = object.type === "saw";
-        if (object.type !== "spike" && object.type !== "door" && !isSaw) continue;
+        const isTeleport = object.type === "teleport";
+        if (object.type !== "spike" && object.type !== "door" && !isSaw && !isTeleport) continue;
         if (object.enabled === false) continue; // Disabled objects do nothing.
         const hitbox = isSaw
             ? { x: object.x + 5, y: object.y + 5, w: object.w - 10, h: object.h - 10 }
@@ -1001,7 +1098,18 @@ function updatePlay(dt) {
             : rectsOverlap(player, hitbox);
         if (!touching) { triggerEntrySides.delete(object); continue; }
         if (!triggerEntrySides.has(object)) triggerEntrySides.set(object, findEntrySide(prevRect, player, hitbox));
-        if (object.collisions?.[triggerEntrySides.get(object)] === false) continue;
+        const entrySide = triggerEntrySides.get(object);
+        if (entrySide === "arrived" || object.collisions?.[entrySide] === false) continue;
+        if (isTeleport) {
+            // Jump to the teleport trigger whose ID matches this one's Target ID (centered on it).
+            const target = objects.find(other => other.type === "teleport" && other !== object && Number(other.id) === Number(object.targetId));
+            if (!target) continue;
+            player.x = target.x + target.w / 2 - player.w / 2;
+            player.y = target.y + target.h / 2 - player.h / 2;
+            // Arriving inside the target must not trigger it, otherwise two linked teleporters would bounce forever.
+            triggerEntrySides.set(target, "arrived");
+            break;
+        }
         if (object.type === "spike" || isSaw) { respawnPlayer(); break; }
         levelWon = true; keys = {}; break;
     }
@@ -1064,7 +1172,7 @@ function exportLevel(level) {
 function normalizeImportedObjects(rawObjects) {
     if (!Array.isArray(rawObjects)) throw new Error("The file does not contain a level object list.");
     const normalizedList = rawObjects.map((object, index) => {
-        if (!object || !["block", "spike", "door", "start", "saw"].includes(object.type) ||
+        if (!object || !["block", "spike", "door", "start", "saw", "teleport"].includes(object.type) ||
             !Number.isFinite(object.x) || !Number.isFinite(object.y)) {
             throw new Error(`Object ${index + 1} is invalid.`);
         }
@@ -1079,6 +1187,7 @@ function normalizeImportedObjects(rawObjects) {
         if (!HEX_COLOR.test(object.color || "")) delete normalized.color;
         normalized.layer = Number.isInteger(object.layer) && object.layer >= 1 ? Math.min(object.layer, MAX_LAYERS) : 1;
         normalized.id = Number.isFinite(object.id) ? object.id : 0;
+        if (normalized.type === "teleport") normalized.targetId = Number.isFinite(object.targetId) ? object.targetId : 0;
         if (normalized.type !== "start") {
             normalized.collisions = {
                 left: object.collisions?.left !== false,
@@ -1318,14 +1427,14 @@ function togglePlay() {
         keys = {};
         respawnPlayer();
         playButton.textContent = "■ Back to Editor";
-        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true; startTool.disabled = true; sawTool.disabled = true;
+        blockTool.disabled = true; spikeTool.disabled = true; doorTool.disabled = true; startTool.disabled = true; sawTool.disabled = true; teleportTool.disabled = true;
         saveButton.disabled = true;
         drawPlay();
     } else {
         playMode = false;
         keys = {};
         playButton.textContent = "▶ Play";
-        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false; startTool.disabled = false; sawTool.disabled = false;
+        blockTool.disabled = false; spikeTool.disabled = false; doorTool.disabled = false; startTool.disabled = false; sawTool.disabled = false; teleportTool.disabled = false;
         saveButton.disabled = false;
         drawEditor();
     }
