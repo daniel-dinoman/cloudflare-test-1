@@ -21,10 +21,25 @@ let activeLayer = 1;
 let layerCount = 1;
 const layerOf = object => Number.isInteger(object.layer) && object.layer >= 1 ? object.layer : 1;
 // While playing every layer is visible; in the editor only the active layer (or all of them on "All") is.
-const isVisibleObject = object => playMode || activeLayer === 0 || layerOf(object) === activeLayer;
-// Visible objects in drawing order: higher layers are drawn on top of lower ones.
+// Only objects on the layer being edited (or any layer, on "All") can be clicked, selected, erased or painted over.
+const isEditableObject = object => activeLayer === 0 || layerOf(object) === activeLayer;
+// How the layers you are NOT editing are drawn: "visible" (normal), "transparent" (faded) or "hidden".
+const OTHER_LAYERS_KEY = "orangePlatformerEditorOtherLayers_v1";
+let otherLayersMode = "transparent";
+try {
+    const saved = localStorage.getItem(OTHER_LAYERS_KEY);
+    if (["visible", "transparent", "hidden"].includes(saved)) otherLayersMode = saved;
+} catch (error) { /* keep the default */ }
+const OTHER_LAYER_FADE = 0.3;
+const isOtherLayerObject = object => !playMode && activeLayer !== 0 && layerOf(object) !== activeLayer;
+// Extra transparency applied to an object because it sits on a layer that is not being edited.
+const layerDim = object => isOtherLayerObject(object) && otherLayersMode === "transparent" ? OTHER_LAYER_FADE : 1;
+// Objects to draw, in drawing order: higher layers on top. While fading other layers, the layer being edited is drawn last
+// so it stays clear.
 function visibleObjects() {
-    return objects.filter(isVisibleObject).sort((a, b) => layerOf(a) - layerOf(b));
+    const list = objects.filter(object => !(isOtherLayerObject(object) && otherLayersMode === "hidden"));
+    const rank = object => isOtherLayerObject(object) || otherLayersMode !== "transparent" || activeLayer === 0 ? layerOf(object) : 1e9;
+    return list.sort((a, b) => rank(a) - rank(b));
 }
 // When the edit menu is off, clicking an existing object places the selected block instead of opening its settings.
 let editMenuEnabled = true;
@@ -285,6 +300,25 @@ editMenuToggleButton.addEventListener("click", () => {
 });
 updateEditMenuButton();
 
+// Settings > Other layers: how layers you are not editing are drawn.
+const otherLayerButtons = {
+    visible: document.getElementById("otherLayersVisibleButton"),
+    transparent: document.getElementById("otherLayersTransparentButton"),
+    hidden: document.getElementById("otherLayersHiddenButton")
+};
+function updateOtherLayerButtons() {
+    for (const [mode, button] of Object.entries(otherLayerButtons)) button.classList.toggle("selected", mode === otherLayersMode);
+}
+for (const [mode, button] of Object.entries(otherLayerButtons)) {
+    button.addEventListener("click", () => {
+        otherLayersMode = mode;
+        try { localStorage.setItem(OTHER_LAYERS_KEY, mode); } catch (error) { /* setting just won't persist */ }
+        updateOtherLayerButtons();
+        draw();
+    });
+}
+updateOtherLayerButtons();
+
 // Layer buttons: "All" (0), then one per layer.
 function renderLayerButtons() {
     const holder = document.getElementById("layerButtons");
@@ -357,7 +391,7 @@ function screenToWorld(event) {
 function objectAtPoint(px, py) {
     let found = null;
     for (const object of objects) {
-        if (!isVisibleObject(object)) continue;
+        if (!isEditableObject(object)) continue;
         if (px >= object.x && px < object.x + object.w && py >= object.y && py < object.y + object.h) {
             if (!found || layerOf(object) >= layerOf(found)) found = object;
         }
@@ -567,7 +601,7 @@ canvas.addEventListener("pointerup", event => {
             const objectRight = object.x + object.w;
             const objectBottom = object.y + object.h;
             // Select objects whenever their bounds touch or overlap the drag box.
-            if (isVisibleObject(object) && object.type !== "start" && object.x <= right && objectRight >= left &&
+            if (isEditableObject(object) && object.type !== "start" && object.x <= right && objectRight >= left &&
                 object.y <= bottom && objectBottom >= top) {
                 selectedObjects.add(object);
             }
@@ -673,7 +707,7 @@ function drawObjects() {
 
         // Rotation is stored on each object, so it is preserved by saves and drafts.
         ctx.save();
-        ctx.globalAlpha = Number.isFinite(object.opacity) ? Math.max(0, Math.min(1, object.opacity)) : 1;
+        ctx.globalAlpha = (Number.isFinite(object.opacity) ? Math.max(0, Math.min(1, object.opacity)) : 1) * layerDim(object);
         ctx.translate(sx + object.w / 2, sy + object.h / 2);
         ctx.rotate(((Number(object.rotation) || 0) * Math.PI) / 180);
         const left = -object.w / 2;
@@ -766,7 +800,7 @@ function drawObjects() {
         // Fully transparent objects remain identifiable in the editor with a crossed-eye marker.
         if (!playMode && Number.isFinite(object.opacity) && object.opacity <= 0.001) {
             ctx.save();
-            ctx.globalAlpha = 1;
+            ctx.globalAlpha = layerDim(object);
             ctx.lineWidth = 2.5;
             ctx.lineCap = "round";
             ctx.strokeStyle = "#fff4df";
@@ -835,7 +869,8 @@ function drawEditor() {
     ctx.fillStyle = "#fff4df";
     ctx.font = "13px Arial";
     const rowsUp = Math.round(-cameraY / GRID);
-    const layerLabel = activeLayer === 0 ? "Layer: All" : `Layer: ${activeLayer}`;
+    const otherLayersNote = { visible: "others visible", transparent: "others faded", hidden: "others hidden" }[otherLayersMode];
+    const layerLabel = activeLayer === 0 ? "Layer: All" : `Layer: ${activeLayer} (${otherLayersNote})`;
     ctx.fillText(`EDITING  |  ${layerLabel}  |  Camera: ${cameraX}px, ${rowsUp} rows up  |  Objects: ${objects.length}  |  ${levelName}`, 12, 20);
     if (activeLayer === 0) {
         ctx.fillStyle = "#ffd08a";
