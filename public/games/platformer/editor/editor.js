@@ -115,6 +115,8 @@ const objectIdInput = document.getElementById("objectIdInput");
 const objectLayerInput = document.getElementById("objectLayerInput");
 const objectTargetIdRow = document.getElementById("objectTargetIdRow");
 const objectTargetIdInput = document.getElementById("objectTargetIdInput");
+const objectVisibleToggle = document.getElementById("objectVisibleToggle");
+const objectVisibleInput = document.getElementById("objectVisibleInput");
 let editingOriginalColors = null;
 
 const objectRotationLabel = document.getElementById("objectRotationLabel");
@@ -136,6 +138,8 @@ function openObjectEditor(targetObjects) {
     objectLayerInput.max = String(MAX_LAYERS);
     const teleporters = targets.filter(object => object.type === "teleport");
     objectTargetIdRow.style.display = teleporters.length ? "grid" : "none";
+    objectVisibleToggle.style.display = teleporters.length ? "flex" : "none";
+    objectVisibleInput.checked = teleporters.length > 0 && teleporters.every(object => object.visible === true);
     objectTargetIdInput.value = String(teleporters.length && Number.isFinite(teleporters[0].targetId) ? teleporters[0].targetId : 0);
     const allBlocks = targets.every(object => object.type === "block");
     objectEditTitle.textContent = targets.length > 1
@@ -203,6 +207,7 @@ objectRotationInput.addEventListener("input", () => dirtyFields.add("rotation"))
 objectIdInput.addEventListener("input", () => dirtyFields.add("id"));
 objectLayerInput.addEventListener("input", () => dirtyFields.add("layer"));
 objectTargetIdInput.addEventListener("input", () => dirtyFields.add("targetId"));
+objectVisibleInput.addEventListener("change", () => dirtyFields.add("visible"));
 objectHideOutlinesInput.addEventListener("change", () => dirtyFields.add("outlines"));
 objectEnabledInput.addEventListener("change", () => dirtyFields.add("enabled"));
 // The color previews live on every selected object; Cancel puts the old colors back.
@@ -251,6 +256,7 @@ document.getElementById("objectEditForm").addEventListener("submit", event => {
         if (dirtyFields.has("id")) object.id = idValue;
         if (dirtyFields.has("layer")) object.layer = layerValue;
         if (dirtyFields.has("targetId") && object.type === "teleport") object.targetId = targetIdValue;
+        if (dirtyFields.has("visible") && object.type === "teleport") object.visible = objectVisibleInput.checked;
         // A color matching the base color is stored as "no custom color".
         if (object.color !== undefined && objectColor(object) === DEFAULT_COLORS[object.type]) delete object.color;
         if (dirtyFields.has("enabled") && hasFunction(object)) object.enabled = objectEnabledInput.checked;
@@ -466,7 +472,7 @@ function addObjectAt(worldX, worldY, skipOverlap = false) {
     if (selectedTool === "teleport") {
         // A new teleporter's ID is the number of teleporters in the level plus one.
         const number = objects.filter(object => object.type === "teleport").length + 1;
-        objects.push({ type: "teleport", x, y, w: GRID, h: GRID, opacity: 1, layer: activeLayer, id: number, targetId: 0, collisions: { left: true, right: true, top: true, bottom: true } });
+        objects.push({ type: "teleport", x, y, w: GRID, h: GRID, opacity: 1, layer: activeLayer, id: number, targetId: 0, visible: false, collisions: { left: true, right: true, top: true, bottom: true } });
         autosaveDraft();
         return true;
     }
@@ -835,22 +841,25 @@ function drawObjects() {
             ctx.fillStyle = accentColor(object, "#174d25", 0.34);
             ctx.beginPath(); ctx.arc(object.w / 2 - 13, 0, 2, 0, Math.PI * 2); ctx.fill();
         } else if (object.type === "teleport") {
-            // Editor-only trigger zone: a tinted square with a handle square on each corner. Invisible while playing.
-            if (!playMode) {
+            // Always shown in the editor. While playing it is only drawn when "Visible when playing" is on, and then
+            // as just the tinted square: the label and the corner resize squares are editor-only.
+            if (!playMode || object.visible === true) {
                 const color = objectColor(object), edge = accentColor(object, "#4b2a85", 0.45);
                 const base = ctx.globalAlpha;
                 ctx.globalAlpha = base * 0.22; ctx.fillStyle = color; ctx.fillRect(left, top, object.w, object.h);
                 ctx.globalAlpha = base;
                 ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.strokeRect(left + 1, top + 1, object.w - 2, object.h - 2);
-                if (object.w >= 44 && object.h >= 34) {
-                    ctx.fillStyle = "#fff4df"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-                    const target = Number.isFinite(object.targetId) ? object.targetId : 0;
-                    ctx.fillText(`ID ${Number.isFinite(object.id) ? object.id : 0}`, 0, -7);
-                    ctx.fillText(`\u2192 ${target}`, 0, 8);
-                }
-                for (const [hx, hy] of [[left, top], [left + object.w, top], [left, top + object.h], [left + object.w, top + object.h]]) {
-                    ctx.fillStyle = color; ctx.fillRect(hx - TELEPORT_HANDLE / 2, hy - TELEPORT_HANDLE / 2, TELEPORT_HANDLE, TELEPORT_HANDLE);
-                    ctx.lineWidth = 2; ctx.strokeStyle = edge; ctx.strokeRect(hx - TELEPORT_HANDLE / 2, hy - TELEPORT_HANDLE / 2, TELEPORT_HANDLE, TELEPORT_HANDLE);
+                if (!playMode) {
+                    if (object.w >= 44 && object.h >= 34) {
+                        ctx.fillStyle = "#fff4df"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                        const target = Number.isFinite(object.targetId) ? object.targetId : 0;
+                        ctx.fillText(`ID ${Number.isFinite(object.id) ? object.id : 0}`, 0, -7);
+                        ctx.fillText(`\u2192 ${target}`, 0, 8);
+                    }
+                    for (const [hx, hy] of [[left, top], [left + object.w, top], [left, top + object.h], [left + object.w, top + object.h]]) {
+                        ctx.fillStyle = color; ctx.fillRect(hx - TELEPORT_HANDLE / 2, hy - TELEPORT_HANDLE / 2, TELEPORT_HANDLE, TELEPORT_HANDLE);
+                        ctx.lineWidth = 2; ctx.strokeStyle = edge; ctx.strokeRect(hx - TELEPORT_HANDLE / 2, hy - TELEPORT_HANDLE / 2, TELEPORT_HANDLE, TELEPORT_HANDLE);
+                    }
                 }
             }
         } else if (object.type === "start") {
@@ -1187,7 +1196,10 @@ function normalizeImportedObjects(rawObjects) {
         if (!HEX_COLOR.test(object.color || "")) delete normalized.color;
         normalized.layer = Number.isInteger(object.layer) && object.layer >= 1 ? Math.min(object.layer, MAX_LAYERS) : 1;
         normalized.id = Number.isFinite(object.id) ? object.id : 0;
-        if (normalized.type === "teleport") normalized.targetId = Number.isFinite(object.targetId) ? object.targetId : 0;
+        if (normalized.type === "teleport") {
+            normalized.targetId = Number.isFinite(object.targetId) ? object.targetId : 0;
+            normalized.visible = object.visible === true;
+        }
         if (normalized.type !== "start") {
             normalized.collisions = {
                 left: object.collisions?.left !== false,
